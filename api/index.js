@@ -1,6 +1,6 @@
 import env from '../server/src/config/env.js';
 import { connectDB } from '../server/src/config/db.js';
-import { getSigningKeys } from '../server/src/services/crypto.js';
+import { getSigningKeys, ensureSigningKeys } from '../server/src/services/crypto.js';
 import { createApp } from '../server/src/app.js';
 import User from '../server/src/models/User.js';
 import { seedData } from '../server/src/seed.js';
@@ -26,6 +26,7 @@ const ensureDb = async () => {
   if (!dbPromise) {
     dbPromise = (async () => {
       await connectDB();
+      await ensureSigningKeys();
       if (!seeded) {
         const users = await User.estimatedDocumentCount();
         if (users === 0) {

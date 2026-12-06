@@ -1,6 +1,6 @@
 import env from './config/env.js';
 import { connectDB, isMemoryDb } from './config/db.js';
-import { getSigningKeys } from './services/crypto.js';
+import { ensureSigningKeys } from './services/crypto.js';
 import { createApp } from './app.js';
 import User from './models/User.js';
 import { seedData } from './seed.js';
@@ -40,7 +40,7 @@ const start = async () => {
   }
 
   await connectDB();
-  getSigningKeys();
+  await ensureSigningKeys();
 
   // With the in-memory database every restart starts empty, so seed demo data.
   if (isMemoryDb()) {

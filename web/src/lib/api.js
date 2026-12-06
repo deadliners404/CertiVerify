@@ -18,6 +18,8 @@ const request = async (path, { method = 'GET', body, form, signal } = {}) => {
     if (contentType.includes('application/json')) {
       payload = await res.json().catch(() => ({}));
       message = payload.message || message;
+    } else if (res.status === 413) {
+      message = 'File is too large for upload (max 4 MB per file). Please compress or choose a smaller file.';
     } else if (res.status >= 500) {
       const isLocal = typeof window !== 'undefined' && ['localhost', '127.0.0.1'].includes(window.location.hostname);
       message = isLocal

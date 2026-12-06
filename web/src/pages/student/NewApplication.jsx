@@ -88,6 +88,10 @@ export default function NewApplication() {
 
   const upload = async (requirement, file) => {
     if (!application) return;
+    if (file.size > 4 * 1024 * 1024) {
+      toast.error(`${requirement.label} must be smaller than 4 MB.`);
+      return;
+    }
     setFiles((f) => ({ ...f, [requirement.key]: file }));
     const form = new FormData();
     form.append('requirementKey', requirement.key);
@@ -104,6 +108,10 @@ export default function NewApplication() {
   };
 
   const runPreview = async (requirement, file) => {
+    if (file.size > 4 * 1024 * 1024) {
+      setPreviews((p) => ({ ...p, [requirement.key]: { loading: false, error: 'File must be smaller than 4 MB.' } }));
+      return;
+    }
     setPreviews((p) => ({ ...p, [requirement.key]: { loading: true } }));
     const form = new FormData();
     form.append('file', file);

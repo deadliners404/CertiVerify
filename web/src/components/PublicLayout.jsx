@@ -17,8 +17,8 @@ export default function PublicLayout({ children, showAnchors = false }) {
     <div className="relative flex min-h-screen flex-col overflow-x-hidden">
       <div className="grid-bg pointer-events-none absolute inset-x-0 top-0 h-[520px]" />
 
-      <header className="glass-bar sticky top-0 z-40">
-        <div className="mx-auto flex h-16 max-w-6xl items-center gap-4 px-4 sm:px-6">
+      <header className="sticky top-0 z-40 px-3 pt-3 sm:px-6">
+        <div className="card mx-auto flex h-14 max-w-6xl items-center gap-4 px-4 sm:h-16 sm:px-5">
           <Link to="/" aria-label="CertiVerify home">
             <BrandMark />
           </Link>
@@ -26,16 +26,16 @@ export default function PublicLayout({ children, showAnchors = false }) {
           <nav aria-label="Primary" className="ml-4 hidden items-center gap-1 md:flex">
             {showAnchors && (
               <>
-                <a href="#documents" className="rounded-lg px-3 py-1.5 text-[13px] font-medium text-ink-600 transition-colors hover:bg-brand-500/10 hover:text-ink-950">
+                <a href="#documents" className="rounded-xl px-3 py-1.5 text-[13px] font-medium text-ink-600 transition-colors hover:bg-brand-500/10 hover:text-ink-950">
                   Documents
                 </a>
-                <a href="#how" className="rounded-lg px-3 py-1.5 text-[13px] font-medium text-ink-600 transition-colors hover:bg-brand-500/10 hover:text-ink-950">
+                <a href="#how" className="rounded-xl px-3 py-1.5 text-[13px] font-medium text-ink-600 transition-colors hover:bg-brand-500/10 hover:text-ink-950">
                   Workflow
                 </a>
-                <a href="#security" className="rounded-lg px-3 py-1.5 text-[13px] font-medium text-ink-600 transition-colors hover:bg-brand-500/10 hover:text-ink-950">
-                  Security
+                <a href="#security" className="rounded-xl px-3 py-1.5 text-[13px] font-medium text-ink-600 transition-colors hover:bg-brand-500/10 hover:text-ink-950">
+                  Architecture
                 </a>
-                <a href="#faq" className="rounded-lg px-3 py-1.5 text-[13px] font-medium text-ink-600 transition-colors hover:bg-brand-500/10 hover:text-ink-950">
+                <a href="#faq" className="rounded-xl px-3 py-1.5 text-[13px] font-medium text-ink-600 transition-colors hover:bg-brand-500/10 hover:text-ink-950">
                   FAQ
                 </a>
               </>
@@ -45,9 +45,9 @@ export default function PublicLayout({ children, showAnchors = false }) {
                 key={item.to}
                 to={item.to}
                 className={({ isActive }) =>
-                  `rounded-lg px-3 py-1.5 text-[13px] font-semibold transition-colors ${
+                  `rounded-xl px-3 py-1.5 text-[13px] font-semibold transition-colors ${
                     isActive
-                      ? 'bg-brand-500/15 text-brand-600 dark:text-brand-300'
+                      ? 'bg-brand-500/15 text-brand-700 dark:text-brand-300'
                       : 'text-ink-600 hover:bg-brand-500/10 hover:text-ink-950'
                   }`
                 }
@@ -93,7 +93,7 @@ export default function PublicLayout({ children, showAnchors = false }) {
         </div>
 
         {menuOpen && (
-          <div className="animate-fade-in border-t border-ink-200/70 bg-surface/95 px-4 py-3 backdrop-blur-xl md:hidden">
+          <div className="card animate-fade-in mx-auto mt-2 max-w-6xl px-4 py-3 md:hidden">
             <nav aria-label="Mobile" className="flex flex-col gap-1">
               {showAnchors && (
                 <>

@@ -146,8 +146,18 @@ const QrScannerModal = ({ open, onClose, onDetected }) => {
   );
 };
 
+const safeDecode = (value) => {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+};
+
 export default function Verify() {
-  const { identifier } = useParams();
+  const params = useParams();
+  const rawParam = params['*'] ?? params.identifier ?? '';
+  const identifier = safeDecode(rawParam).replace(/^\/+|\/+$/g, '');
   const navigate = useNavigate();
   const [query, setQuery] = useState(identifier || '');
   const [result, setResult] = useState(null);
@@ -181,6 +191,15 @@ export default function Verify() {
 
   const checkFile = async (file) => {
     if (!file) return;
+    if (file.size > 4 * 1024 * 1024) {
+      setFileState({
+        busy: false,
+        result: null,
+        error: 'PDF must be 4 MB or smaller for online verification. Verify by document number instead.',
+        name: file.name
+      });
+      return;
+    }
     setFileState({ busy: true, result: null, error: '', name: file.name });
     const body = new FormData();
     body.append('file', file);

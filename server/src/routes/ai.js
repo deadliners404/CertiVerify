@@ -94,10 +94,19 @@ router.get('/summary/:applicationId', requireAuth, requireRole('HOD', 'ADMIN'), 
   }
 });
 
-// ---- public explanation of a verification result --------------------------
-router.get('/explain/:identifier', async (req, res, next) => {
+const safeDecode = (value) => {
   try {
-    const result = await verifyByIdentifier(req.params.identifier);
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+};
+
+// ---- public explanation of a verification result --------------------------
+router.get(['/explain/:identifier', '/explain/*'], async (req, res, next) => {
+  try {
+    const raw = req.params.identifier ?? req.params[0] ?? '';
+    const result = await verifyByIdentifier(safeDecode(raw));
     const explanation = await explainVerification(result);
     res.json(explanation);
   } catch (err) {

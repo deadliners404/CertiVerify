@@ -98,14 +98,14 @@ export default function Shell({ children }) {
 
   return (
     <div className="min-h-screen">
-      <aside className="brand-gradient fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-brand-400/20 shadow-[0_24px_60px_-24px_rgba(15,23,42,0.85)] lg:block">
+      <aside className="obsidian-panel fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-emerald-400/15 shadow-[0_24px_60px_-24px_rgba(4,12,10,0.9)] lg:block">
         {sidebar}
       </aside>
 
       {open && (
         <div className="fixed inset-0 z-[80] lg:hidden">
-          <div className="animate-fade-in absolute inset-0 bg-ink-950/50 backdrop-blur-sm" onClick={() => setOpen(false)} />
-          <aside className="brand-gradient animate-slide-in absolute inset-y-0 left-0 w-72 max-w-[85vw] shadow-lift">
+          <div className="animate-fade-in absolute inset-0 bg-ink-950/60 backdrop-blur-sm" onClick={() => setOpen(false)} />
+          <aside className="obsidian-panel animate-slide-in absolute inset-y-0 left-0 w-72 max-w-[85vw] border-r border-emerald-400/15 shadow-lift">
             <button
               type="button"
               onClick={() => setOpen(false)}

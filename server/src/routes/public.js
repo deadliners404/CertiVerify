@@ -11,10 +11,20 @@ import { withUpload } from '../middleware/upload.js';
 // Checking the file a person is holding: hash it and compare with the digest
 // stored when it was issued. This is the only way to catch an edit made after
 // download, because the QR/token only proves what the register says.
+const MAX_VERIFY_MB = process.env.VERCEL ? 4 : 10;
+
 const uploadFile = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 10 * 1024 * 1024, files: 1 }
+  limits: { fileSize: MAX_VERIFY_MB * 1024 * 1024, files: 1 }
 }).single('file');
+
+const safeDecode = (value) => {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+};
 
 const router = express.Router();
 
@@ -41,17 +51,19 @@ router.get('/stats', async (req, res, next) => {
 });
 
 // Public verification. Accepts either the verification token or the printed
-// document number, so an employer can type what is on the paper.
-router.get('/verify/:identifier', async (req, res, next) => {
+// document number (including slashes like CHAR/2026/0001), so an employer can
+// type what is on the paper.
+router.get(['/verify/:identifier', '/verify/*'], async (req, res, next) => {
   try {
-    res.json(await verifyByIdentifier(req.params.identifier));
+    const raw = req.params.identifier ?? req.params[0] ?? '';
+    res.json(await verifyByIdentifier(safeDecode(raw)));
   } catch (err) {
     next(err);
   }
 });
 
 // Upload a PDF and find out whether it is the exact file the institute issued.
-router.post('/verify-file', withUpload(uploadFile, 10), async (req, res, next) => {
+router.post('/verify-file', withUpload(uploadFile, MAX_VERIFY_MB), async (req, res, next) => {
   if (!req.file) return res.status(400).json({ message: 'No file received.' });
 
   try {

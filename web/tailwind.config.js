@@ -7,8 +7,8 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
-        display: ['"Space Grotesk"', 'Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        sans: ['"Plus Jakarta Sans"', 'ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
+        display: ['"Bricolage Grotesque"', '"Plus Jakarta Sans"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
         mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace']
       },
       colors: {
@@ -32,27 +32,27 @@ export default {
           3: c('surface-3')
         },
         brand: {
-          50: '#eff6ff',
-          100: '#dbeafe',
-          200: '#bfdbfe',
-          300: '#93c5fd',
-          400: '#60a5fa',
-          500: '#3b82f6',
-          600: '#1e40af',
-          700: '#1e3a8a',
-          800: '#172554',
-          900: '#0f172a'
+          50: '#ecfdf5',
+          100: '#d1fae5',
+          200: '#a7f3d0',
+          300: '#6ee7b7',
+          400: '#34d399',
+          500: '#10b981',
+          600: '#059669',
+          700: '#047857',
+          800: '#065f46',
+          900: '#064e3b'
         },
         violet: {
-          400: '#60a5fa',
-          500: '#3b82f6',
-          600: '#1e40af'
+          400: '#2dd4bf',
+          500: '#14b8a6',
+          600: '#0f766e'
         },
         aqua: {
-          400: '#38bdf8',
-          500: '#0ea5e9'
+          400: '#fbbf24',
+          500: '#d97706'
         },
-        success: '#16a34a',
+        success: '#10b981',
         warning: '#f59e0b',
         error: '#ef4444'
       },
@@ -60,9 +60,9 @@ export default {
         soft: 'var(--shadow-soft)',
         lift: 'var(--shadow-lift)',
         glass: 'var(--shadow-glass)',
-        glow: '0 12px 32px -10px rgba(59, 130, 246, 0.45)',
-        'glow-sm': '0 6px 18px -6px rgba(59, 130, 246, 0.5)',
-        cyber: '0 0 0 1px rgba(59, 130, 246, 0.22), 0 18px 42px -18px rgba(30, 64, 175, 0.5)'
+        glow: '0 14px 34px -12px rgba(5, 150, 105, 0.45)',
+        'glow-sm': '0 6px 18px -6px rgba(5, 150, 105, 0.48)',
+        cyber: '0 0 0 1px rgba(16, 185, 129, 0.22), 0 22px 48px -20px rgba(6, 78, 59, 0.55)'
       },
       borderRadius: {
         glass: '20px'

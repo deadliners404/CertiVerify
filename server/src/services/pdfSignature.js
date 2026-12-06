@@ -5,7 +5,7 @@ import { SignPdf } from '@signpdf/signpdf';
 import { P12Signer } from '@signpdf/signer-p12';
 import { plainAddPlaceholder } from '@signpdf/placeholder-plain';
 import env from '../config/env.js';
-import { getSigningKeys } from './crypto.js';
+import { getSigningKeys, keyFingerprint } from './crypto.js';
 
 // Embeds a real PAdES signature inside the PDF, so the file itself proves its
 // origin instead of relying on the database record alone. Adobe Reader and
@@ -19,6 +19,7 @@ const P12_FILE = () => path.join(env.keysDir, 'signing-cert.p12');
 const PASSPHRASE = process.env.PDF_SIGN_PASSPHRASE || 'certiverify-local-signing';
 
 let cachedP12 = null;
+let cachedP12Fingerprint = null;
 
 const buildCertificate = () => {
   const { privateKey: privatePem, publicKey: publicPem } = getSigningKeys();
@@ -53,16 +54,19 @@ const buildCertificate = () => {
 };
 
 export const getSigningCertificate = () => {
-  if (cachedP12) return cachedP12;
+  const fp = keyFingerprint();
+  if (cachedP12 && cachedP12Fingerprint === fp) return cachedP12;
 
   const file = P12_FILE();
-  if (fs.existsSync(file)) {
+  if (!cachedP12Fingerprint && fs.existsSync(file)) {
     cachedP12 = fs.readFileSync(file);
+    cachedP12Fingerprint = fp;
     return cachedP12;
   }
 
   fs.mkdirSync(env.keysDir, { recursive: true });
   cachedP12 = buildCertificate();
+  cachedP12Fingerprint = fp;
   fs.writeFileSync(file, cachedP12, { mode: 0o600 });
   console.log('[pdf] created a self-signed signing certificate (signing-cert.p12)');
   return cachedP12;

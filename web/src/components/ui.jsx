@@ -32,23 +32,24 @@ export const Button = ({ variant = 'primary', size = 'md', loading, icon: Icon, 
   </button>
 );
 
-export const BrandMark = ({ light = false, subtitle = 'Document Trust' }) => (
+export const BrandMark = ({ light = false, subtitle = 'Cryptographic Trust' }) => (
   <div className="flex items-center gap-2.5">
     <div
-      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+      className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
         light
-          ? 'bg-white/15 text-white ring-1 ring-white/25 backdrop-blur'
+          ? 'bg-emerald-400/15 text-emerald-300 ring-1 ring-emerald-300/30 backdrop-blur'
           : 'brand-gradient text-white shadow-glow-sm ring-1 ring-brand-400/30'
       }`}
     >
-      <ShieldCheck className="h-5 w-5" />
+      <ShieldCheck className="h-[18px] w-[18px]" />
+      <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-amber-400 ring-2 ring-surface" />
     </div>
     <div className="leading-tight">
-      <p className={`font-display text-[15px] font-bold tracking-tight ${light ? 'text-white' : 'text-ink-950'}`}>
+      <p className={`font-display text-[15.5px] font-bold tracking-tight ${light ? 'text-white' : 'text-ink-950'}`}>
         CertiVerify
       </p>
       {subtitle && (
-        <p className={`text-[10px] font-semibold uppercase tracking-[0.16em] ${light ? 'text-white/60' : 'text-ink-500'}`}>
+        <p className={`text-[10px] font-semibold uppercase tracking-[0.16em] ${light ? 'text-emerald-200/70' : 'text-ink-500'}`}>
           {subtitle}
         </p>
       )}

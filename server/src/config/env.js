@@ -42,7 +42,13 @@ export const env = {
     website: process.env.INSTITUTION_WEBSITE || 'gpmiraj.ac.in',
     registrar: process.env.INSTITUTION_REGISTRAR || 'Registrar'
   },
-  publicBaseUrl: process.env.PUBLIC_BASE_URL || (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : 'http://localhost:5173'),
+  publicBaseUrl:
+    process.env.PUBLIC_BASE_URL ||
+    (process.env.VERCEL_ENV === 'production' && process.env.VERCEL_PROJECT_PRODUCTION_URL
+      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+      : process.env.VERCEL_URL
+        ? `https://${process.env.VERCEL_URL}`
+        : 'http://localhost:5173'),
   smtp: {
     host: process.env.SMTP_HOST || '',
     port: Number(process.env.SMTP_PORT || 587),

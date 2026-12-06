@@ -5,26 +5,44 @@ import { createApp } from '../server/src/app.js';
 import User from '../server/src/models/User.js';
 import { seedData } from '../server/src/seed.js';
 
-let appPromise = null;
+let app = null;
+let dbPromise = null;
+let seeded = false;
 
-const initApp = async () => {
-  if (!env.jwtSecret) {
-    const { randomBytes } = await import('node:crypto');
-    env.jwtSecret = randomBytes(32).toString('hex');
-  }
-
-  if (env.mongoUri) {
-    await connectDB();
-    getSigningKeys();
-    const users = await User.estimatedDocumentCount();
-    if (users === 0) {
-      await seedData({ quiet: true });
+const getApp = async () => {
+  if (!app) {
+    if (!env.jwtSecret) {
+      const { randomBytes } = await import('node:crypto');
+      env.jwtSecret = randomBytes(32).toString('hex');
     }
-  } else {
     getSigningKeys();
+    app = createApp();
   }
+  return app;
+};
 
-  return createApp();
+const ensureDb = async () => {
+  if (!env.mongoUri) return { ok: false, error: 'MONGODB_URI is not configured in Vercel environment variables yet.' };
+  if (!dbPromise) {
+    dbPromise = (async () => {
+      await connectDB();
+      if (!seeded) {
+        const users = await User.estimatedDocumentCount();
+        if (users === 0) {
+          await seedData({ quiet: true });
+        }
+        seeded = true;
+      }
+    })().finally(() => {
+      dbPromise = null;
+    });
+  }
+  try {
+    await dbPromise;
+    return { ok: true, error: null };
+  } catch (err) {
+    return { ok: false, error: err?.message || 'Database connection failed.' };
+  }
 };
 
 const normalizeUrl = (req) => {
@@ -39,20 +57,32 @@ const normalizeUrl = (req) => {
 
 export default async function handler(req, res) {
   normalizeUrl(req);
+  const isHealth = String(req.url || '').startsWith('/api/health');
 
-  if (!env.mongoUri && !String(req.url || '').startsWith('/api/health')) {
+  if (!env.mongoUri && !isHealth) {
     return res.status(503).json({
       message: 'MONGODB_URI is not configured in Vercel environment variables yet.'
     });
   }
 
-  if (!appPromise) {
-    appPromise = initApp().catch((err) => {
-      appPromise = null;
-      throw err;
+  const expressApp = await getApp();
+  const dbStatus = await ensureDb();
+
+  if (!dbStatus.ok && isHealth) {
+    return res.status(503).json({
+      status: 'DEGRADED',
+      service: 'certiverify',
+      database: 'disconnected',
+      error: dbStatus.error,
+      time: new Date().toISOString()
     });
   }
 
-  const app = await appPromise;
-  return app(req, res);
+  if (!dbStatus.ok) {
+    return res.status(503).json({
+      message: `Database connection failed: ${dbStatus.error}`
+    });
+  }
+
+  return expressApp(req, res);
 }

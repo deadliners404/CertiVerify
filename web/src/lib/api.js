@@ -19,9 +19,10 @@ const request = async (path, { method = 'GET', body, form, signal } = {}) => {
       payload = await res.json().catch(() => ({}));
       message = payload.message || message;
     } else if (res.status >= 500) {
-      // The dev proxy answers with a bare 500 when it cannot reach the API.
-      message =
-        'The API server is not responding. Check that `npm run dev` is running and that http://localhost:4000/api/health returns UP.';
+      const isLocal = typeof window !== 'undefined' && ['localhost', '127.0.0.1'].includes(window.location.hostname);
+      message = isLocal
+        ? 'The API server is not responding. Check that `npm run dev` is running and that http://localhost:4000/api/health returns UP.'
+        : 'The API server failed to respond (500). Check the server configuration and deployment logs.';
     }
     const error = new Error(message);
     error.status = res.status;

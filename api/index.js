@@ -27,7 +27,19 @@ const initApp = async () => {
   return createApp();
 };
 
+const normalizeUrl = (req) => {
+  const url = new URL(req.url || '/api', 'http://localhost');
+  const sub = url.searchParams.get('__path');
+  if (sub !== null) {
+    url.searchParams.delete('__path');
+    const qs = url.searchParams.toString();
+    req.url = `/api/${sub}${qs ? `?${qs}` : ''}`;
+  }
+};
+
 export default async function handler(req, res) {
+  normalizeUrl(req);
+
   if (!env.mongoUri && !String(req.url || '').startsWith('/api/health')) {
     return res.status(503).json({
       message: 'MONGODB_URI is not configured in Vercel environment variables yet.'

@@ -1,0 +1,14 @@
+node_modules/
+dist/
+dist-ssr/
+.env
+.env.local
+.env.*.local
+server/keys/
+*.pem
+*.key
+.DS_Store
+.vscode/
+.idea/
+*.log
+coverage/

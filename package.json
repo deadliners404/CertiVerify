@@ -1,0 +1,25 @@
+{
+  "name": "certiverify",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Institutional document issuance and verification platform",
+  "scripts": {
+    "setup": "npm install --prefix server && npm install --prefix web",
+    "dev": "node scripts/dev.js",
+    "dev:server": "npm run dev --prefix server",
+    "dev:web": "npm run dev --prefix web",
+    "build": "npm run build --prefix web",
+    "start": "npm start --prefix server",
+    "seed": "npm run seed --prefix server",
+    "keys": "npm run keys --prefix server",
+    "test": "node server/src/scripts/selftest.js",
+    "test:e2e": "node server/src/scripts/smoke.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "pdf-to-img": "^7.0.2"
+  }
+}

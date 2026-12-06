@@ -220,7 +220,7 @@ router.post('/applications/:id/approve', validate(z.object({ remarks: z.string()
         department: application.profileSnapshot.department,
         verifyUrl: `${env.publicBaseUrl}/verify/${issued.verificationToken}`
       });
-      sendMail({
+      await sendMail({
         to: owner?.email || '',
         subject: mail.subject,
         html: mail.html,
@@ -261,7 +261,7 @@ router.post('/applications/:id/reject', validate(z.object({ remarks: z.string().
         documentTypeName: application.documentTypeName,
         remarks: application.remarks
       });
-      sendMail({ to: owner?.email || '', subject: mail.subject, html: mail.html, text: mail.text });
+      await sendMail({ to: owner?.email || '', subject: mail.subject, html: mail.html, text: mail.text });
     } catch (mailErr) {
       console.error('[reject] mail step failed:', mailErr.message);
     }
@@ -490,7 +490,7 @@ router.post('/registrations/:id/approve', validate(z.object({ remarks: z.string(
       token: request.token,
       department: request.department
     });
-    sendMail({ to: request.email, subject: approvedMail.subject, html: approvedMail.html, text: approvedMail.text });
+    await sendMail({ to: request.email, subject: approvedMail.subject, html: approvedMail.html, text: approvedMail.text });
 
     const { photo: _omitPhoto, ...safeRequest } = request.toObject();
     return res.json({ request: safeRequest, user: user.toSafeJSON() });
@@ -530,7 +530,7 @@ router.post('/registrations/:id/reject', validate(z.object({ remarks: z.string()
       department: request.department,
       remarks: request.remarks
     });
-    sendMail({ to: request.email, subject: rejectedMail.subject, html: rejectedMail.html, text: rejectedMail.text });
+    await sendMail({ to: request.email, subject: rejectedMail.subject, html: rejectedMail.html, text: rejectedMail.text });
 
     return res.json({ request });
   } catch (err) {

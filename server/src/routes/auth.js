@@ -169,7 +169,7 @@ router.post('/register/verify-otp', validate(z.object({ token: z.string().min(6)
     });
 
     const mail = registrationReceivedEmail({ fullName: request.fullName, token: request.token, department: request.department });
-    sendMail({ to: request.email, subject: mail.subject, html: mail.html, text: mail.text });
+    await sendMail({ to: request.email, subject: mail.subject, html: mail.html, text: mail.text });
 
     return res.json({
       token: request.token,

@@ -78,7 +78,8 @@ export default function Register() {
         navigate(`/register/status/${err.payload.token}`);
         return;
       }
-      setError(err.message);
+      const details = err.payload?.issues?.map((i) => i.message).filter(Boolean);
+      setError(details?.length ? details.join(' ') : err.message);
     } finally {
       setBusy(false);
     }

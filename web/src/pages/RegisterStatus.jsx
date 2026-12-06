@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Clock, CheckCircle2, XCircle, KeyRound, ArrowLeft, MailCheck, RefreshCw } from 'lucide-react';
+import { Clock, CheckCircle2, XCircle, KeyRound, ArrowLeft, MailCheck, RefreshCw, ShieldCheck, AlertTriangle } from 'lucide-react';
 import api from '../lib/api.js';
 import { formatDate } from '../lib/format.js';
+import { useToast } from '../lib/toast.jsx';
 import PublicLayout from '../components/PublicLayout.jsx';
-import { Button, Card, Skeleton } from '../components/ui.jsx';
+import { Button, Card, Field, Input, Skeleton } from '../components/ui.jsx';
 
 const VIEWS = {
   PENDING_OTP: {
@@ -12,7 +13,7 @@ const VIEWS = {
     bg: 'bg-amber-500/10',
     text: 'text-amber-700 dark:text-amber-300',
     title: 'Waiting for email verification',
-    textBody: 'Open the code we emailed you and enter it on the registration page. Nothing moves until the email is verified.'
+    textBody: 'Enter the six-digit code sent to your email below, or request a fresh code if yours expired.'
   },
   PENDING_APPROVAL: {
     icon: Clock,
@@ -39,12 +40,18 @@ const VIEWS = {
 
 export default function RegisterStatus() {
   const { token } = useParams();
+  const toast = useToast();
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [code, setCode] = useState('');
+  const [otpBusy, setOtpBusy] = useState(false);
+  const [otpError, setOtpError] = useState('');
+  const [otpInfo, setOtpInfo] = useState(null);
 
   const load = () => {
     setLoading(true);
+    setError('');
     api
       .get(`/auth/register/status/${encodeURIComponent(token)}`)
       .then(setData)
@@ -53,6 +60,41 @@ export default function RegisterStatus() {
   };
 
   useEffect(load, [token]);
+
+  const verifyOtp = async (e) => {
+    e.preventDefault();
+    setOtpError('');
+    setOtpBusy(true);
+    try {
+      await api.post('/auth/register/verify-otp', { token, code });
+      toast.success('Email verified. Your request is now with your department HOD.');
+      setCode('');
+      setOtpInfo(null);
+      load();
+    } catch (err) {
+      setOtpError(err.message);
+    } finally {
+      setOtpBusy(false);
+    }
+  };
+
+  const resendOtp = async () => {
+    setOtpError('');
+    setOtpBusy(true);
+    try {
+      const res = await api.post('/auth/register/resend-otp', { token });
+      setOtpInfo(res.otp || null);
+      if (res.otp?.delivered === false && !res.otp?.devCode) {
+        toast.error(res.otp.reason || 'Email delivery failed on the server.');
+      } else {
+        toast.success('A new verification code has been sent.');
+      }
+    } catch (err) {
+      setOtpError(err.message);
+    } finally {
+      setOtpBusy(false);
+    }
+  };
 
   const view = data ? VIEWS[data.status] || VIEWS.PENDING_APPROVAL : null;
   const Icon = view?.icon;
@@ -89,6 +131,44 @@ export default function RegisterStatus() {
                 </div>
               </div>
 
+              {data.status === 'PENDING_OTP' && (
+                <form onSubmit={verifyOtp} className="space-y-3 border-b border-ink-200/70 bg-surface-2/60 p-5">
+                  {otpError && (
+                    <div className="flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-[12px] text-rose-700 dark:text-rose-300">
+                      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {otpError}
+                    </div>
+                  )}
+                  {otpInfo?.devCode && (
+                    <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11.5px] text-amber-700 dark:text-amber-300">
+                      SMTP is not configured on this server. Development code: <span className="font-mono font-bold">{otpInfo.devCode}</span>
+                    </p>
+                  )}
+                  {otpInfo && otpInfo.delivered === false && !otpInfo.devCode && (
+                    <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11.5px] text-amber-700 dark:text-amber-300">
+                      Email could not be delivered ({otpInfo.reason || 'SMTP error'}). Check SMTP settings and try resending.
+                    </p>
+                  )}
+                  <div className="flex flex-col gap-2.5 sm:flex-row sm:items-end">
+                    <Field label="Six-digit verification code" className="flex-1" required>
+                      <Input
+                        value={code}
+                        onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                        placeholder="123456"
+                        className="text-center font-mono text-lg tracking-[0.4em]"
+                        inputMode="numeric"
+                        required
+                      />
+                    </Field>
+                    <Button type="submit" loading={otpBusy} icon={ShieldCheck}>
+                      Verify email
+                    </Button>
+                    <Button type="button" variant="secondary" loading={otpBusy} onClick={resendOtp}>
+                      Resend code
+                    </Button>
+                  </div>
+                </form>
+              )}
+
               <div className="divide-y divide-ink-200/60">
                 {[
                   ['Name', data.fullName],
@@ -118,7 +198,7 @@ export default function RegisterStatus() {
                 <Link to="/login"><Button icon={CheckCircle2}>Sign in now</Button></Link>
               ) : (
                 <Link to="/" className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-ink-500 hover:text-ink-900">
-                  <ArrowLeft className="h-3.5 w-3.5" /> Home
+                  <ArrowLeft className="h-3.5 w-3.5" /> Back to home
                 </Link>
               )}
             </div>

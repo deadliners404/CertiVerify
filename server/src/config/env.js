@@ -32,7 +32,7 @@ export const env = {
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
   cookieName: process.env.COOKIE_NAME || 'cv_session',
   cookieSecure: bool(process.env.COOKIE_SECURE, process.env.NODE_ENV === 'production'),
-  keysDir: process.env.KEYS_DIR || path.join(ROOT, 'keys'),
+  keysDir: process.env.KEYS_DIR || (process.env.VERCEL ? '/tmp/certiverify-keys' : path.join(ROOT, 'keys')),
   webDist: process.env.WEB_DIST || path.join(ROOT, '../web/dist'),
   institution: {
     name: process.env.INSTITUTION_NAME || 'Government Polytechnic, Miraj',
@@ -42,7 +42,7 @@ export const env = {
     website: process.env.INSTITUTION_WEBSITE || 'gpmiraj.ac.in',
     registrar: process.env.INSTITUTION_REGISTRAR || 'Registrar'
   },
-  publicBaseUrl: process.env.PUBLIC_BASE_URL || 'http://localhost:5173',
+  publicBaseUrl: process.env.PUBLIC_BASE_URL || (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : 'http://localhost:5173'),
   smtp: {
     host: process.env.SMTP_HOST || '',
     port: Number(process.env.SMTP_PORT || 587),

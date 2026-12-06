@@ -26,8 +26,15 @@ export const createApp = () => {
   app.use(cookieParser());
 
   const allowed = new Set(
-    [env.publicBaseUrl, 'http://localhost:5173', 'http://127.0.0.1:5173', `http://localhost:${env.port}`]
-      .filter(Boolean)
+    [
+      env.publicBaseUrl,
+      process.env.VERCEL_URL && `https://${process.env.VERCEL_URL}`,
+      process.env.VERCEL_BRANCH_URL && `https://${process.env.VERCEL_BRANCH_URL}`,
+      process.env.VERCEL_PROJECT_PRODUCTION_URL && `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`,
+      'http://localhost:5173',
+      'http://127.0.0.1:5173',
+      `http://localhost:${env.port}`
+    ].filter(Boolean)
   );
 
   app.use(cors({
@@ -73,7 +80,7 @@ export const createApp = () => {
 
   // Serve the built frontend from the same origin in production, so cookies
   // and CORS behave exactly as they do behind the Vite dev proxy.
-  if (fs.existsSync(env.webDist)) {
+  if (!process.env.VERCEL && fs.existsSync(env.webDist)) {
     app.use(express.static(env.webDist));
     app.get(/^(?!\/api).*/, (req, res) => res.sendFile(path.join(env.webDist, 'index.html')));
   }

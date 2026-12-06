@@ -27,7 +27,7 @@ const bool = (v, d = false) => (v === undefined ? d : ['1', 'true', 'yes', 'on']
 export const env = {
   nodeEnv: process.env.NODE_ENV || 'development',
   port: Number(process.env.PORT || 4000),
-  mongoUri: process.env.MONGODB_URI || '',
+  mongoUri: String(process.env.MONGODB_URI || '').trim().replace(/^['"]|['"]$/g, ''),
   jwtSecret: process.env.JWT_SECRET || '',
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
   cookieName: process.env.COOKIE_NAME || 'cv_session',

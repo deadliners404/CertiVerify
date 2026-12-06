@@ -22,6 +22,7 @@ export const envFile = found || null;
 export const envFileCandidates = candidates;
 export const envFileExists = Boolean(found);
 
+const clean = (v = '') => String(v || '').trim().replace(/^['"]|['"]$/g, '');
 const bool = (v, d = false) => (v === undefined ? d : ['1', 'true', 'yes', 'on'].includes(String(v).toLowerCase()));
 
 export const env = {
@@ -50,11 +51,11 @@ export const env = {
         ? `https://${process.env.VERCEL_URL}`
         : 'http://localhost:5173'),
   smtp: {
-    host: process.env.SMTP_HOST || '',
-    port: Number(process.env.SMTP_PORT || 587),
-    user: process.env.SMTP_USER || '',
-    pass: process.env.SMTP_PASS || '',
-    from: process.env.MAIL_FROM || 'CertiVerify <no-reply@certiverify.local>'
+    host: clean(process.env.SMTP_HOST),
+    port: Number(clean(process.env.SMTP_PORT) || 587),
+    user: clean(process.env.SMTP_USER),
+    pass: clean(process.env.SMTP_PASS),
+    from: clean(process.env.MAIL_FROM) || 'CertiVerify <no-reply@certiverify.local>'
   },
   ai: {
     ocrEnabled: bool(process.env.AI_OCR_ENABLED, true),

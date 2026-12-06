@@ -232,6 +232,11 @@ export default function Register() {
                 <span className="font-mono font-bold">{otpInfo.devCode}</span>.
               </p>
             )}
+            {otpInfo && otpInfo.delivered === false && !otpInfo.devCode && (
+              <p className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-700 dark:text-amber-300">
+                Email could not be sent ({otpInfo.reason || 'SMTP not configured on the server'}). Configure SMTP_HOST, SMTP_USER, and SMTP_PASS in deployment settings.
+              </p>
+            )}
           </div>
 
           <Field label="Six-digit code" required>

@@ -6,8 +6,9 @@ import DocumentType from '../models/DocumentType.js';
 import Application from '../models/Application.js';
 import IssuedDocument from '../models/IssuedDocument.js';
 import AuditLog from '../models/AuditLog.js';
+import { ACADEMIC_DEPARTMENTS, STAFF_DEPARTMENTS } from '../config/departments.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
-import { validate } from '../middleware/validate.js';
+import { validate, validateObjectId } from '../middleware/validate.js';
 import { recordAudit, AUDIT } from '../services/audit.js';
 import { keyFingerprint } from '../services/crypto.js';
 import { generateDocumentPdf } from '../services/pdf.js';
@@ -26,16 +27,26 @@ router.get('/users', async (req, res, next) => {
   }
 });
 
-const createUserSchema = z.object({
-  username: z.string().min(3),
-  email: z.string().email(),
-  password: z.string().min(8),
-  role: z.enum(['HOD', 'ADMIN', 'STUDENT']),
-  department: z.string().min(2),
-  fullName: z.string().optional(),
-  enrollmentNo: z.string().optional(),
-  yearOfStudy: z.string().optional()
+const validDepartment = z.string().trim().refine((v) => STAFF_DEPARTMENTS.includes(v), {
+  message: 'Select a valid department.'
 });
+
+const createUserSchema = z
+  .object({
+    username: z.string().min(3),
+    email: z.string().email(),
+    password: z.string().min(8),
+    role: z.enum(['HOD', 'ADMIN', 'STUDENT']),
+    department: validDepartment,
+    fullName: z.string().optional(),
+    enrollmentNo: z.string().optional(),
+    yearOfStudy: z.string().optional()
+  })
+  .superRefine((data, ctx) => {
+    if (data.role === 'STUDENT' && !ACADEMIC_DEPARTMENTS.includes(data.department)) {
+      ctx.addIssue({ code: 'custom', path: ['department'], message: 'Students must belong to an academic department.' });
+    }
+  });
 
 router.post('/users', validate(createUserSchema), async (req, res, next) => {
   try {
@@ -67,11 +78,50 @@ router.post('/users', validate(createUserSchema), async (req, res, next) => {
   }
 });
 
-router.patch('/users/:id', validate(z.object({ isActive: z.boolean().optional(), role: z.enum(['HOD', 'ADMIN', 'STUDENT']).optional(), department: z.string().optional() })), async (req, res, next) => {
+const patchUserSchema = z.object({
+  isActive: z.boolean().optional(),
+  role: z.enum(['HOD', 'ADMIN', 'STUDENT']).optional(),
+  department: validDepartment.optional()
+});
+
+router.patch('/users/:id', validateObjectId('id'), validate(patchUserSchema), async (req, res, next) => {
   try {
-    const user = await User.findByIdAndUpdate(req.params.id, req.validated.body, { new: true });
-    if (!user) return res.status(404).json({ message: 'User not found.' });
-    await recordAudit({ req, action: AUDIT.USER_UPDATED, targetType: 'User', targetId: user._id, targetLabel: user.username, metadata: req.validated.body });
+    const patch = req.validated.body;
+    const isSelf = String(req.params.id) === String(req.user._id);
+    if (isSelf && patch.isActive === false) {
+      return res.status(400).json({ message: 'You cannot deactivate your own admin account.' });
+    }
+    if (isSelf && patch.role && patch.role !== 'ADMIN') {
+      return res.status(400).json({ message: 'You cannot demote your own admin role.' });
+    }
+
+    const target = await User.findById(req.params.id);
+    if (!target) return res.status(404).json({ message: 'User not found.' });
+
+    const nextRole = patch.role ?? target.role;
+    const nextActive = patch.isActive ?? target.isActive;
+    const nextDepartment = patch.department ?? target.department;
+
+    if (nextRole === 'STUDENT' && !ACADEMIC_DEPARTMENTS.includes(nextDepartment)) {
+      return res.status(422).json({ message: 'Students must belong to an academic department.' });
+    }
+
+    // Simple safeguard against accidentally deactivating or demoting the last active admin.
+    // Note: without database transactions, simultaneous concurrent requests are a known limitation.
+    const targetIsActiveAdmin = target.role === 'ADMIN' && target.isActive;
+    if (targetIsActiveAdmin && (nextRole !== 'ADMIN' || nextActive === false)) {
+      const otherAdmins = await User.countDocuments({
+        _id: { $ne: target._id },
+        role: 'ADMIN',
+        isActive: true
+      });
+      if (otherAdmins === 0) {
+        return res.status(400).json({ message: 'Cannot deactivate or demote the last active admin account.' });
+      }
+    }
+
+    const user = await User.findByIdAndUpdate(req.params.id, patch, { new: true });
+    await recordAudit({ req, action: AUDIT.USER_UPDATED, targetType: 'User', targetId: user._id, targetLabel: user.username, metadata: patch });
     return res.json({ user: user.toSafeJSON() });
   } catch (err) {
     return next(err);
@@ -141,7 +191,7 @@ router.post('/document-types', validate(documentTypeSchema), async (req, res, ne
   }
 });
 
-router.patch('/document-types/:id', validate(documentTypeSchema.partial()), async (req, res, next) => {
+router.patch('/document-types/:id', validateObjectId('id'), validate(documentTypeSchema.partial()), async (req, res, next) => {
   try {
     const type = await DocumentType.findByIdAndUpdate(req.params.id, req.validated.body, { new: true, runValidators: true });
     if (!type) return res.status(404).json({ message: 'Document type not found.' });
@@ -199,14 +249,18 @@ router.post('/document-types/preview', validate(documentTypeSchema.partial()), a
   }
 });
 
-router.delete('/document-types/:id', async (req, res, next) => {
+router.delete('/document-types/:id', validateObjectId('id'), async (req, res, next) => {
   try {
     const used = await Application.countDocuments({ documentType: req.params.id });
     if (used > 0) {
       const type = await DocumentType.findByIdAndUpdate(req.params.id, { isActive: false }, { new: true });
+      if (!type) return res.status(404).json({ message: 'Document type not found.' });
+      await recordAudit({ req, action: AUDIT.DOCUMENT_TYPE_UPDATED, targetType: 'DocumentType', targetId: type._id, targetLabel: type.code, metadata: { isActive: false, reason: 'deactivated instead of deleted' } });
       return res.json({ type, message: `Used by ${used} application(s), so it was deactivated instead of deleted.` });
     }
-    await DocumentType.findByIdAndDelete(req.params.id);
+    const deleted = await DocumentType.findByIdAndDelete(req.params.id);
+    if (!deleted) return res.status(404).json({ message: 'Document type not found.' });
+    await recordAudit({ req, action: AUDIT.DOCUMENT_TYPE_DELETED, targetType: 'DocumentType', targetId: deleted._id, targetLabel: deleted.code });
     return res.json({ ok: true, message: 'Document type deleted.' });
   } catch (err) {
     return next(err);
@@ -219,19 +273,34 @@ router.get('/audit', async (req, res, next) => {
     const page = Math.max(1, Number(req.query.page) || 1);
     const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 25));
     const filter = {};
-    if (req.query.action) filter.action = req.query.action;
+    if (req.query.action) filter.action = String(req.query.action);
     if (req.query.from || req.query.to) {
       filter.createdAt = {};
-      if (req.query.from) filter.createdAt.$gte = new Date(req.query.from);
-      if (req.query.to) filter.createdAt.$lte = new Date(req.query.to);
+      if (req.query.from) {
+        const fromDate = new Date(String(req.query.from));
+        if (Number.isNaN(fromDate.getTime())) {
+          return res.status(400).json({ message: 'Invalid "from" date parameter.' });
+        }
+        filter.createdAt.$gte = fromDate;
+      }
+      if (req.query.to) {
+        const toDate = new Date(String(req.query.to));
+        if (Number.isNaN(toDate.getTime())) {
+          return res.status(400).json({ message: 'Invalid "to" date parameter.' });
+        }
+        filter.createdAt.$lte = toDate;
+      }
+      if (filter.createdAt.$gte && filter.createdAt.$lte && filter.createdAt.$gte > filter.createdAt.$lte) {
+        return res.status(400).json({ message: '"from" date must be before "to" date.' });
+      }
     }
     const [items, total] = await Promise.all([
       AuditLog.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
       AuditLog.countDocuments(filter)
     ]);
-    res.json({ page, limit, total, totalPages: Math.ceil(total / limit) || 1, items });
+    return res.json({ page, limit, total, totalPages: Math.ceil(total / limit) || 1, items });
   } catch (err) {
-    next(err);
+    return next(err);
   }
 });
 

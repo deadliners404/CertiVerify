@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ScrollText, RefreshCw, Download } from 'lucide-react';
 import api from '../../lib/api.js';
+import { buildCsv } from '../../lib/csv.js';
 import { formatDate } from '../../lib/format.js';
 import { Button, EmptyState, PageHeader, Select, Skeleton, Table } from '../../components/ui.jsx';
 
@@ -32,12 +33,11 @@ export default function Audit() {
 
   const exportCsv = () => {
     if (!data?.items?.length) return;
-    const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const rows = [
       ['Timestamp', 'Action', 'Actor', 'TargetType', 'TargetLabel', 'IP'],
       ...data.items.map((i) => [i.createdAt, i.action, i.actorLabel, i.targetType, i.targetLabel, i.ip])
     ];
-    const blob = new Blob([rows.map((r) => r.map(esc).join(',')).join('\n')], { type: 'text/csv;charset=utf-8' });
+    const blob = new Blob([buildCsv(rows)], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;

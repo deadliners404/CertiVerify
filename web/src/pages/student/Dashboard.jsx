@@ -44,7 +44,7 @@ export default function Dashboard() {
         <section>
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-[15px] font-bold text-ink-900">Recent applications</h2>
-            <Link to="/student/applications" className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-brand-600 hover:text-brand-700">
+            <Link to="/student/applications" className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-brand-600 hover:text-brand-700 dark:text-brand-300 dark:hover:text-brand-200">
               View all <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </div>
@@ -100,10 +100,10 @@ export default function Dashboard() {
           <Card cyber className="p-4">
             <h3 className="text-[13.5px] font-bold text-white">Verified student identity</h3>
             <dl className="mt-3 space-y-1.5 text-[12.5px]">
-              <div className="flex justify-between gap-2"><dt className="text-blue-200/70">Name</dt><dd className="font-medium text-white">{profile?.fullName}</dd></div>
-              <div className="flex justify-between gap-2"><dt className="text-blue-200/70">Enrollment</dt><dd className="font-mono text-blue-100">{profile?.enrollmentNo}</dd></div>
-              <div className="flex justify-between gap-2"><dt className="text-blue-200/70">Academic year</dt><dd className="font-medium text-white">{profile?.academicYear}</dd></div>
-              <div className="flex justify-between gap-2"><dt className="text-blue-200/70">Joined</dt><dd className="font-medium text-white">{formatDate(profile?.createdAt)}</dd></div>
+              <div className="flex justify-between gap-2"><dt className="text-emerald-200/75">Name</dt><dd className="font-medium text-white">{profile?.fullName}</dd></div>
+              <div className="flex justify-between gap-2"><dt className="text-emerald-200/75">Enrollment</dt><dd className="font-mono text-emerald-100">{profile?.enrollmentNo}</dd></div>
+              <div className="flex justify-between gap-2"><dt className="text-emerald-200/75">Academic year</dt><dd className="font-medium text-white">{profile?.academicYear}</dd></div>
+              <div className="flex justify-between gap-2"><dt className="text-emerald-200/75">Joined</dt><dd className="font-medium text-white">{formatDate(profile?.createdAt)}</dd></div>
             </dl>
           </Card>
         </aside>

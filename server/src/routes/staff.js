@@ -10,7 +10,7 @@ import User from '../models/User.js';
 import RegistrationRequest from '../models/RegistrationRequest.js';
 import { nextSequence } from '../models/Counter.js';
 import { requireAuth, requireRole, sameDepartment, departmentScope, canAccessDepartment } from '../middleware/auth.js';
-import { validate } from '../middleware/validate.js';
+import { validate, validateObjectId } from '../middleware/validate.js';
 import { sendFile } from '../middleware/upload.js';
 import { recordAudit, AUDIT } from '../services/audit.js';
 import { buildSnapshot, hashPayload, signHash, randomToken, keyFingerprint, sha256 } from '../services/crypto.js';
@@ -63,7 +63,7 @@ router.get('/applications/:id', async (req, res, next) => {
   }
 });
 
-router.get('/applications/:id/attachments/:attachmentId', async (req, res, next) => {
+router.get('/applications/:id/attachments/:attachmentId', validateObjectId('id', 'attachmentId'), async (req, res, next) => {
   try {
     const application = await Application.findById(req.params.id);
     if (!application) return res.status(404).json({ message: 'Application not found.' });
@@ -89,7 +89,7 @@ const nextDocumentNumber = async (code) => {
   return `${prefix}/${year}/${String(seq).padStart(4, '0')}`;
 };
 
-router.post('/applications/:id/approve', validate(z.object({ remarks: z.string().max(500).optional() })), async (req, res, next) => {
+router.post('/applications/:id/approve', validateObjectId('id'), validate(z.object({ remarks: z.string().max(500).optional() })), async (req, res, next) => {
   try {
     const application = await Application.findById(req.params.id);
     if (!application) return res.status(404).json({ message: 'Application not found.' });
@@ -237,7 +237,7 @@ router.post('/applications/:id/approve', validate(z.object({ remarks: z.string()
   }
 });
 
-router.post('/applications/:id/reject', validate(z.object({ remarks: z.string().min(5, 'Give a reason of at least 5 characters.').max(500) })), async (req, res, next) => {
+router.post('/applications/:id/reject', validateObjectId('id'), validate(z.object({ remarks: z.string().min(5, 'Give a reason of at least 5 characters.').max(500) })), async (req, res, next) => {
   try {
     const application = await Application.findById(req.params.id);
     if (!application) return res.status(404).json({ message: 'Application not found.' });
@@ -300,7 +300,7 @@ router.get('/documents', async (req, res, next) => {
   }
 });
 
-router.get('/documents/:id/download', async (req, res, next) => {
+router.get('/documents/:id/download', validateObjectId('id'), async (req, res, next) => {
   try {
     const issued = await IssuedDocument.findById(req.params.id).select('+pdfBytes');
     if (!issued) return res.status(404).json({ message: 'Document not found.' });
@@ -336,7 +336,7 @@ router.get('/documents/:id/download', async (req, res, next) => {
   }
 });
 
-router.post('/documents/:id/revoke', validate(z.object({ reason: z.string().min(10, 'Give a reason of at least 10 characters.').max(500) })), async (req, res, next) => {
+router.post('/documents/:id/revoke', validateObjectId('id'), validate(z.object({ reason: z.string().min(10, 'Give a reason of at least 10 characters.').max(500) })), async (req, res, next) => {
   try {
     const issued = await IssuedDocument.findById(req.params.id);
     if (!issued) return res.status(404).json({ message: 'Document not found.' });
@@ -408,7 +408,7 @@ router.get('/registrations', async (req, res, next) => {
   }
 });
 
-router.get('/registrations/:id/photo', async (req, res, next) => {
+router.get('/registrations/:id/photo', validateObjectId('id'), async (req, res, next) => {
   try {
     const request = await RegistrationRequest.findById(req.params.id).select('+photo');
     if (!request || !request.photo) return res.status(404).json({ message: 'No photo on this request.' });
@@ -424,7 +424,7 @@ router.get('/registrations/:id/photo', async (req, res, next) => {
   }
 });
 
-router.post('/registrations/:id/approve', validate(z.object({ remarks: z.string().max(500).optional() })), async (req, res, next) => {
+router.post('/registrations/:id/approve', validateObjectId('id'), validate(z.object({ remarks: z.string().max(500).optional() })), async (req, res, next) => {
   try {
     const request = await RegistrationRequest.findById(req.params.id).select('+photo');
     if (!request) return res.status(404).json({ message: 'Registration request not found.' });
@@ -499,7 +499,7 @@ router.post('/registrations/:id/approve', validate(z.object({ remarks: z.string(
   }
 });
 
-router.post('/registrations/:id/reject', validate(z.object({ remarks: z.string().min(10, 'Give a reason of at least 10 characters.').max(500) })), async (req, res, next) => {
+router.post('/registrations/:id/reject', validateObjectId('id'), validate(z.object({ remarks: z.string().min(10, 'Give a reason of at least 10 characters.').max(500) })), async (req, res, next) => {
   try {
     const request = await RegistrationRequest.findById(req.params.id);
     if (!request) return res.status(404).json({ message: 'Registration request not found.' });

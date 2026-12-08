@@ -316,7 +316,13 @@ export default function Verify() {
           {loading && <Skeleton className="h-64" />}
 
           {!loading && error && (
-            <Card className="border-rose-500/30 bg-rose-500/10 p-5 text-[13px] text-rose-700 dark:text-rose-300">{error}</Card>
+            <Card className="border-amber-500/30 bg-amber-500/10 p-5 text-[13px] text-amber-800 dark:text-amber-300">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-bold">Verification unavailable</span>
+                <span className="rounded-full border border-amber-500/30 bg-amber-500/15 px-2.5 py-0.5 font-mono text-[10.5px] font-bold">UNKNOWN</span>
+              </div>
+              <p className="mt-1 opacity-90">{error}</p>
+            </Card>
           )}
 
           {!loading && result && (
@@ -330,6 +336,11 @@ export default function Verify() {
                     <div className="flex flex-wrap items-center gap-2">
                       <h2 className={`font-display text-[17px] font-bold ${state.text}`}>{state.label}</h2>
                       <StatusPill status={result.status} />
+                      {result.status !== 'VALID' && result.status !== 'NOT_FOUND' && (
+                        <span className="rounded-full border border-rose-500/30 bg-rose-500/15 px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-rose-700 dark:text-rose-300">
+                          INVALID
+                        </span>
+                      )}
                     </div>
                     <p className="mt-1 text-[12.5px] leading-relaxed text-ink-600">{result.message}</p>
                   </div>

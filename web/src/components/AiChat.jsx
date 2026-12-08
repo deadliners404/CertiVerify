@@ -71,11 +71,11 @@ export default function AiChat() {
     <>
       <button
         onClick={() => setOpen((v) => !v)}
-        className="group fixed bottom-5 right-5 z-[70] flex h-13 w-13 items-center justify-center rounded-2xl brand-gradient text-white shadow-[0_10px_40px_-10px_rgba(139,92,246,0.9)] transition-transform duration-300 hover:scale-105 active:scale-95"
+        className="group fixed bottom-5 right-5 z-[70] flex h-13 w-13 items-center justify-center rounded-2xl brand-gradient text-white shadow-glow transition-transform duration-300 hover:scale-105 active:scale-95"
         style={{ height: 52, width: 52 }}
         aria-label={open ? 'Close assistant' : 'Open AI assistant'}
       >
-        <span className="absolute inset-0 animate-pulse-glow rounded-2xl bg-violet-500/40 blur-lg" />
+        <span className="absolute inset-0 animate-pulse-glow rounded-2xl bg-brand-500/40 blur-lg" />
         {open ? <X className="relative h-5 w-5" /> : <MessageSquare className="relative h-5 w-5" />}
       </button>
 

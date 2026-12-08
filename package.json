@@ -14,7 +14,8 @@
     "seed": "npm run seed --prefix server",
     "keys": "npm run keys --prefix server",
     "test": "node server/src/scripts/selftest.js",
-    "test:e2e": "node server/src/scripts/smoke.js"
+    "test:e2e": "node server/src/scripts/smoke.js",
+    "test:security": "node server/src/scripts/securitytest.js"
   },
   "engines": {
     "node": ">=20"

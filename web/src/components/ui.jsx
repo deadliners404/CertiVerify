@@ -347,7 +347,7 @@ export const StatCard = ({ label, value, hint, icon: Icon, tone = 'brand', anima
     emerald: 'from-emerald-500/25 to-emerald-400/5 text-emerald-600 dark:text-emerald-300',
     amber: 'from-amber-500/25 to-amber-400/5 text-amber-600 dark:text-amber-300',
     rose: 'from-rose-500/25 to-rose-400/5 text-rose-600 dark:text-rose-300',
-    aqua: 'from-sky-500/25 to-sky-400/5 text-sky-600 dark:text-sky-300'
+    aqua: 'from-teal-500/25 to-teal-400/5 text-teal-600 dark:text-teal-300'
   };
   return (
     <div className="card card-hover group relative overflow-hidden p-4">

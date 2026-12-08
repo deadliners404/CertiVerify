@@ -8,7 +8,7 @@ import StudentProfile from '../models/StudentProfile.js';
 import IssuedDocument from '../models/IssuedDocument.js';
 import { nextSequence } from '../models/Counter.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
-import { validate } from '../middleware/validate.js';
+import { validate, validateObjectId } from '../middleware/validate.js';
 import { uploadSingle, sniffFileType, withUpload, sendFile } from '../middleware/upload.js';
 import { recordAudit, AUDIT } from '../services/audit.js';
 import { sha256 } from '../services/crypto.js';
@@ -196,7 +196,7 @@ router.post('/applications/:id/attachments', withUpload(uploadSingle, 4), async 
   }
 });
 
-router.delete('/applications/:id/attachments/:attachmentId', async (req, res, next) => {
+router.delete('/applications/:id/attachments/:attachmentId', validateObjectId('id', 'attachmentId'), async (req, res, next) => {
   try {
     const application = await loadOwned(req, res);
     if (!application) return undefined;
@@ -208,7 +208,7 @@ router.delete('/applications/:id/attachments/:attachmentId', async (req, res, ne
   }
 });
 
-router.get('/applications/:id/attachments/:attachmentId', async (req, res, next) => {
+router.get('/applications/:id/attachments/:attachmentId', validateObjectId('id', 'attachmentId'), async (req, res, next) => {
   try {
     const application = await loadOwned(req, res);
     if (!application) return undefined;
@@ -292,7 +292,7 @@ router.post('/applications/:id/cancel', async (req, res, next) => {
   }
 });
 
-router.get('/documents/:id/download', async (req, res, next) => {
+router.get('/documents/:id/download', validateObjectId('id'), async (req, res, next) => {
   try {
     const issued = await IssuedDocument.findById(req.params.id).select('+pdfBytes');
     if (!issued) return res.status(404).json({ message: 'Document not found.' });

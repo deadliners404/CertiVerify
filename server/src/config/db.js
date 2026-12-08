@@ -34,6 +34,7 @@ export const connectDB = async () => {
   return mongoose.connection;
 };
 
+export const isDbConnected = () => mongoose.connection.readyState === 1;
 export const isMemoryDb = () => Boolean(memoryServer);
 
 export const stopDB = async () => {

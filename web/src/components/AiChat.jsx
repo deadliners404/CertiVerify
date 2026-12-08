@@ -30,10 +30,20 @@ export default function AiChat() {
   const [busy, setBusy] = useState(false);
   const [suggestions, setSuggestions] = useState(STARTERS);
   const [source, setSource] = useState('local');
+  const statusChecked = useRef(false);
   const listRef = useRef(null);
 
   useEffect(() => {
-    if (open && messages.length === 0) {
+    if (!open) return;
+    if (!statusChecked.current) {
+      statusChecked.current = true;
+      api.get('/ai/status')
+        .then((s) => {
+          if (s?.cloud?.configured && !s?.cloud?.lastError) setSource('cloud');
+        })
+        .catch(() => {});
+    }
+    if (messages.length === 0) {
       setMessages([
         {
           role: 'assistant',
@@ -59,7 +69,7 @@ export default function AiChat() {
       const res = await api.post('/ai/assistant', { question: text });
       setSource(res.source);
       setSuggestions(res.suggestions || []);
-      setMessages((list) => [...list, { role: 'assistant', text: res.answer }]);
+      setMessages((list) => [...list, { role: 'assistant', text: res.answer, note: res.cloudNote || null }]);
     } catch (err) {
       setMessages((list) => [...list, { role: 'assistant', text: `I could not reach the office service. ${err.message}`, error: true }]);
     } finally {
@@ -105,6 +115,11 @@ export default function AiChat() {
                   }`}
                 >
                   <Rich text={message.text} />
+                  {message.note && (
+                    <p className="mt-1.5 border-t border-ink-200/60 pt-1 text-[10.5px] text-ink-500">
+                      Cloud AI unavailable — answered locally.
+                    </p>
+                  )}
                 </div>
               </div>
             ))}

@@ -6,6 +6,7 @@ import { getSigningKeys, keyFingerprint, buildSnapshot, hashPayload, signHash, v
 import { computePhash, hammingDistance, classifyMatch } from '../services/ai/phash.js';
 import { analyzeTamper } from '../services/ai/tamper.js';
 import { similarity, extractAndMatch } from '../services/ai/ocr.js';
+import { pickModel } from '../services/ai/cloud.js';
 import { generateDocumentPdf } from '../services/pdf.js';
 
 const results = [];
@@ -102,6 +103,15 @@ const run = async () => {
 
   const pdf = await generateDocumentPdf({ application, issued: { ...issued, documentHash: hash, signatureAlgorithm: 'RSA-SHA256', signingKeyFingerprint: keyFingerprint() }, documentType, qrPayload: 'http://localhost:5173/verify/test' });
   check('PDF generated with QR', pdf.subarray(0, 4).toString() === '%PDF' && pdf.length > 4000, `${pdf.length} bytes`);
+
+  const picked = pickModel([
+    'gemini-2.5-flash-lite',
+    'gemini-2.5-flash',
+    'gemini-3.1-flash-lite-preview',
+    'gemini-3-flash-preview',
+    'gemini-2.5-flash-preview-tts'
+  ]);
+  check('Gemini model picker prefers current flash-lite model over retired 2.5/tts models', picked === 'gemini-3.1-flash-lite-preview', picked || 'none');
 
   const failed = results.filter((r) => !r.ok);
   console.log(`\n${results.length - failed.length}/${results.length} checks passed`);

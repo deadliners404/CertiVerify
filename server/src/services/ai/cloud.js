@@ -28,66 +28,93 @@ export const cloudDiagnostics = () => ({ ...diagnostics, timeoutMs: TIMEOUT_MS }
 // Model names get retired (gemini-1.5-flash already returns 404), so unless a
 // model is pinned in .env we ask the API which ones exist and pick the best
 // cheap text model from the live list.
-const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
-const EXCLUDE = /image|tts|live|transcribe|audio|embedding|veo|imagen|nano-banana/i;
+const DEFAULT_MODEL = 'gemini-3.1-flash-lite-preview';
+const EXCLUDE = /image|tts|live|transcribe|audio|embedding|veo|imagen|nano-banana|robotics|computer-use|deep-research|customtools/i;
 
-export const pickModel = (names = []) => {
-  const usable = names.filter((name) => !EXCLUDE.test(name));
+export const rankModels = (names = []) => {
+  const usable = [...new Set(names)].filter((name) => name && !EXCLUDE.test(name));
   const preferences = [
-    /^gemini-[\d.]+-flash-lite$/i,
-    /^gemini-[\d.]+-flash$/i,
-    /^gemini-[\d.]+-flash-lite-/i,
-    /^gemini-[\d.]+-flash-/i,
-    /^gemini-[\d.]+-pro$/i,
+    /^gemini-3\.1-flash-lite-preview$/i,
+    /^gemini-3(?:\.\d+)?-flash-lite/i,
+    /^gemini-3(?:\.\d+)?-flash/i,
+    /^gemini-flash-lite-latest$/i,
+    /^gemini-flash-latest$/i,
+    /^gemini-3/i,
+    /^gemini-[\d.]+-flash-lite/i,
+    /^gemini-[\d.]+-flash/i,
     /flash/i
   ];
-  for (const pattern of preferences) {
-    const hit = usable.find((name) => pattern.test(name));
-    if (hit) return hit;
-  }
-  return usable[0] || null;
+  const score = (name) => {
+    const idx = preferences.findIndex((p) => p.test(name));
+    return idx === -1 ? preferences.length : idx;
+  };
+  return usable.sort((a, b) => score(a) - score(b));
 };
+
+export const pickModel = (names = []) => rankModels(names)[0] || null;
 
 const listGeminiModels = async () => {
   try {
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key=${env.ai.cloudKey}`);
+    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', {
+      headers: { 'x-goog-api-key': env.ai.cloudKey },
+      signal: AbortSignal.timeout(TIMEOUT_MS)
+    });
     if (!res.ok) {
       note({ ok: false, message: `Model list failed: HTTP ${res.status} ${(await res.text()).slice(0, 120)}` });
-      return null;
+      return [];
     }
     const json = await res.json();
     const names = (json.models || [])
       .filter((model) => (model.supportedGenerationMethods || []).includes('generateContent'))
       .map((model) => String(model.name || '').replace(/^models\//, ''))
       .filter(Boolean);
-    return pickModel(names);
+    return rankModels(names);
   } catch (err) {
     note({ ok: false, message: `Model list failed: ${err.message}` });
-    return null;
+    return [];
   }
 };
 
-const resolveGeminiModel = async ({ refresh = false } = {}) => {
-  if (env.ai.cloudModel) {
+const resolveGeminiModel = async ({ refresh = false, exclude = [], persist = true } = {}) => {
+  if (env.ai.cloudModel && !exclude.includes(env.ai.cloudModel)) {
     diagnostics.modelSource = 'configured';
     diagnostics.resolvedModel = env.ai.cloudModel;
     return env.ai.cloudModel;
   }
-  if (diagnostics.resolvedModel && !refresh) return diagnostics.resolvedModel;
+  if (diagnostics.resolvedModel && !refresh && !exclude.includes(diagnostics.resolvedModel)) {
+    return diagnostics.resolvedModel;
+  }
 
-  const discovered = await listGeminiModels();
-  diagnostics.resolvedModel = discovered || DEFAULT_MODEL;
-  diagnostics.modelSource = discovered ? 'auto-detected' : 'default';
-  if (discovered) console.log(`[ai] using Gemini model "${discovered}" (auto-detected)`);
-  return diagnostics.resolvedModel;
+  const ranked = await listGeminiModels();
+  const discovered = ranked.find((name) => !exclude.includes(name)) || null;
+  if (discovered) {
+    if (persist) {
+      diagnostics.resolvedModel = discovered;
+      diagnostics.modelSource = exclude.length > 0 ? 'fallback' : 'auto-detected';
+      console.log(`[ai] using Gemini model "${discovered}" (${diagnostics.modelSource})`);
+    }
+    return discovered;
+  }
+  if (!exclude.includes(DEFAULT_MODEL)) {
+    if (persist) {
+      diagnostics.resolvedModel = DEFAULT_MODEL;
+      diagnostics.modelSource = 'default';
+    }
+    return DEFAULT_MODEL;
+  }
+  return null;
 };
 
-// One Gemini call, with a single retry on a retired model name.
-// A slow provider must never keep the user waiting: after TIMEOUT_MS we give
-// up and the local engine answers instead.
+// One Gemini call, with a fallback retry if the model is retired (404), overloaded (503),
+// or times out. A slow provider must never keep the user waiting longer than TIMEOUT_MS per try.
+const geminiCall = async ({ system, prompt, maxTokens, json = false, attempt = 1, tried = [], transientFailure = false }) => {
+  const model = await resolveGeminiModel({
+    refresh: attempt > 1,
+    exclude: tried,
+    persist: !transientFailure
+  });
+  if (!model) return null;
 
-const geminiCall = async ({ system, prompt, maxTokens, json = false, attempt = 1 }) => {
-  const model = await resolveGeminiModel({ refresh: attempt > 1 });
   const body = {
     contents: [{ role: 'user', parts: [{ text: prompt }] }],
     generationConfig: {
@@ -98,20 +125,42 @@ const geminiCall = async ({ system, prompt, maxTokens, json = false, attempt = 1
     ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {})
   };
 
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${env.ai.cloudKey}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(TIMEOUT_MS)
+  let res;
+  try {
+    res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': env.ai.cloudKey
+        },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(TIMEOUT_MS)
+      }
+    );
+  } catch (err) {
+    const timedOut = err.name === 'TimeoutError' || err.name === 'AbortError';
+    const message = timedOut ? `Gemini (${model}) timed out after ${TIMEOUT_MS} ms` : err.message;
+    note({ ok: false, message });
+    if (attempt < 2) {
+      return geminiCall({ system, prompt, maxTokens, json, attempt: attempt + 1, tried: [...tried, model], transientFailure: true });
     }
-  );
+    return null;
+  }
 
-  if (res.status === 404 && attempt === 1 && !env.ai.cloudModel) {
-    // The model disappeared between detection and the call: discover again once.
-    await resolveGeminiModel({ refresh: true });
-    return geminiCall({ system, prompt, maxTokens, json, attempt: 2 });
+  if ([404, 429, 503].includes(res.status) && attempt < 2) {
+    const text = (await res.text()).slice(0, 160);
+    note({ ok: false, message: `Gemini (${model}) returned ${res.status}: ${text}` });
+    return geminiCall({
+      system,
+      prompt,
+      maxTokens,
+      json,
+      attempt: attempt + 1,
+      tried: [...tried, model],
+      transientFailure: res.status !== 404
+    });
   }
 
   if (!res.ok) {
@@ -121,8 +170,14 @@ const geminiCall = async ({ system, prompt, maxTokens, json = false, attempt = 1
   }
 
   const data = await res.json();
+  const text = data.candidates?.[0]?.content?.parts?.map((part) => part.text || '').join('').trim() || null;
+  if (!text) {
+    note({ ok: false, message: `Gemini (${model}) returned an empty response.` });
+    return null;
+  }
+  if (!transientFailure) diagnostics.resolvedModel = model;
   note({ ok: true });
-  return data.candidates?.[0]?.content?.parts?.map((part) => part.text || '').join('').trim() || null;
+  return text;
 };
 
 const openaiCall = async ({ system, prompt, maxTokens, json = false }) => {

@@ -158,9 +158,13 @@ export const askAssistant = async ({ question, user, types = [], applications = 
   const topic = detectTopic(question);
   const context = { question, user, types, applications };
 
-  // The same question from the same role gives the same answer for ten minutes.
-  const cacheKey = `assistant:${normalize(question)}:${user?.role || 'guest'}:${types.length}`;
-  const cached = cacheGet(cacheKey);
+  // Bypass caching when student application status may vary dynamically;
+  // cache general document/verification guidance per user/guest and type schema.
+  const appState = applications.slice(0, 5).map((a) => `${a._id}:${a.status}`).join(',');
+  const cacheKey = topic === 'status'
+    ? null
+    : `assistant:${normalize(question)}:${user?._id || 'guest'}:${types.length}:${appState}`;
+  const cached = cacheKey ? cacheGet(cacheKey) : null;
   if (cached) return { ...cached, cached: true };
 
   if (cloudAvailable()) {
@@ -173,22 +177,24 @@ export const askAssistant = async ({ question, user, types = [], applications = 
         : 'THEIR APPLICATIONS: none'
     ].join('\n');
 
-    const cloudAnswer = await complete({ system: CLOUD_SYSTEM, prompt, maxTokens: 180 });
+    const cloudAnswer = await complete({ system: CLOUD_SYSTEM, prompt, maxTokens: 280 });
     if (cloudAnswer) {
-      return cacheSet(cacheKey, {
+      const payload = {
         answer: cloudAnswer,
         source: 'cloud',
         topic,
         suggestions: TOPICS.find((t) => t.id === topic)?.suggestions || ['How do I apply?', 'How does verification work?']
-      }, 10 * 60 * 1000);
+      };
+      return cacheKey ? cacheSet(cacheKey, payload, 10 * 60 * 1000) : payload;
     }
   }
 
   const builder = LOCAL_ANSWERS[topic] || LOCAL_ANSWERS.general;
-  return cacheSet(cacheKey, {
+  const fallback = {
     answer: builder(context),
     source: 'local',
     topic,
     suggestions: TOPICS.find((t) => t.id === topic)?.suggestions || ['Which documents can I get?', 'How do I apply?', 'How does verification work?']
-  }, 5 * 60 * 1000);
+  };
+  return cacheKey ? cacheSet(cacheKey, fallback, 5 * 60 * 1000) : fallback;
 };

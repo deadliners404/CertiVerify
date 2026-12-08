@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ShieldCheck, ShieldAlert, ShieldX, Search, Copy, Check, Calendar,
   Fingerprint, Lock, FileText, Clock, User, Building2, ScanLine, QrCode, Camera,
-  Upload, FileCheck2, FileX2, Loader2, Link2, MinusCircle
+  Upload, FileCheck2, FileX2, Loader2, MinusCircle
 } from 'lucide-react';
 import api from '../lib/api.js';
 import { formatDate } from '../lib/format.js';
@@ -252,9 +252,7 @@ export default function Verify() {
                   CHAR/2026/0001
                 </Link>
               </span>
-              <Link to="/transparency" className="inline-flex items-center gap-1 font-semibold text-ink-600 hover:text-brand-600 dark:hover:text-brand-300">
-                <Link2 className="h-3.5 w-3.5 text-brand-500" /> Public key & ledger
-              </Link>
+              <span className="text-[11px] text-ink-400">RSA-2048 &amp; SHA-256 verified</span>
             </div>
           </Card>
 

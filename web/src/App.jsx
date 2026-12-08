@@ -62,7 +62,6 @@ export default function App() {
       <Route path="/register/status/:token" element={<RegisterStatus />} />
       <Route path="/verify" element={<Verify />} />
       <Route path="/verify/*" element={<Verify />} />
-      <Route path="/transparency" element={<Transparency />} />
 
       <Route path="/student" element={<Protected roles={['STUDENT']}><StudentDashboard /></Protected>} />
       <Route path="/student/new" element={<Protected roles={['STUDENT']}><NewApplication /></Protected>} />
@@ -79,6 +78,7 @@ export default function App() {
       <Route path="/admin/users" element={<Protected roles={['ADMIN']}><AdminUsers /></Protected>} />
       <Route path="/admin/document-types" element={<Protected roles={['ADMIN']}><AdminDocumentTypes /></Protected>} />
       <Route path="/admin/audit" element={<Protected roles={['ADMIN']}><AdminAudit /></Protected>} />
+      <Route path="/transparency" element={<Protected roles={['ADMIN']}><Transparency /></Protected>} />
       <Route path="/profile" element={<Protected roles={['STUDENT', 'HOD', 'ADMIN']}><Profile /></Protected>} />
 
         <Route path="*" element={<NotFound />} />

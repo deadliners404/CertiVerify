@@ -13,6 +13,7 @@ import User from '../models/User.js';
 import StudentProfile from '../models/StudentProfile.js';
 import Application from '../models/Application.js';
 import DocumentType from '../models/DocumentType.js';
+import IssuedDocument from '../models/IssuedDocument.js';
 import AuditLog from '../models/AuditLog.js';
 import { sanitizeCsvCell, buildCsv } from '../../../web/src/lib/csv.js';
 
@@ -136,7 +137,7 @@ const run = async () => {
   await User.updateOne({ _id: adminId }, { role: 'ADMIN', isActive: true, status: 'ACTIVE' });
   await User.deleteOne({ _id: admin2Id });
 
-  // Permanent user delete safeguards & cascade cleanup
+  // Permanent user delete safeguards, cascade cleanup & AI-automated revocation
   const selfDelete = await adminApi(`/api/admin/users/${adminId}`, { method: 'DELETE' });
   const tempUserName = `sec_del_${crypto.randomBytes(3).toString('hex')}`;
   const tempRes = await adminApi('/api/admin/users', {
@@ -164,10 +165,6 @@ const run = async () => {
     });
   }
   const nonAdminDel = tempId ? await hodLogin.api(`/api/admin/users/${tempId}`, { method: 'DELETE' }) : { status: 0 };
-  const issuedStudent = await User.findOne({ username: 'ananya' });
-  const delWithCert = issuedStudent
-    ? await adminApi(`/api/admin/users/${issuedStudent._id}`, { method: 'DELETE' })
-    : { status: 0 };
   const deactivateTemp = tempId
     ? await adminApi(`/api/admin/users/${tempId}`, { method: 'PATCH', body: { isActive: false } })
     : { status: 0 };
@@ -176,18 +173,69 @@ const run = async () => {
   const goneProfile = tempId ? await StudentProfile.findOne({ user: tempId }) : null;
   const goneApp = tempApp ? await Application.findById(tempApp._id) : null;
   const deleteAudit = tempId ? await AuditLog.findOne({ action: 'USER_DELETED', targetId: tempId }) : null;
+
+  // Create a disposable student, issue a real certificate, then delete the user -> must auto-revoke, not delete cert
+  const revUserName = `sec_rev_${crypto.randomBytes(3).toString('hex')}`;
+  const revUserRes = await adminApi('/api/admin/users', {
+    method: 'POST',
+    body: {
+      username: revUserName,
+      email: `${revUserName}@gpmiraj.ac.in`,
+      password: 'Password@123',
+      role: 'STUDENT',
+      department: 'Computer Engineering',
+      fullName: 'Automated Revoke Test',
+      enrollmentNo: `SECREV${crypto.randomBytes(2).toString('hex').toUpperCase()}`
+    }
+  });
+  const revUserId = revUserRes.body?.user?.id;
+  const revLogin = revUserId ? await signIn(revUserName, 'Password@123') : null;
+  const revDraft = revLogin && docType
+    ? await revLogin.api('/api/student/applications', {
+        method: 'POST',
+        body: { documentTypeCode: docType.code, formData: { periodFrom: '2025-07-01', conduct: 'Good', purpose: 'Scholarship' } }
+      })
+    : null;
+  const revAppId = revDraft?.body?.application?._id;
+  if (revLogin && revAppId) {
+    await Application.updateOne({ _id: revAppId }, { status: 'PENDING', submittedAt: new Date() });
+  }
+  const approvedRev = revAppId
+    ? await hodLogin.api(`/api/staff/applications/${revAppId}/approve`, { method: 'POST', body: { remarks: 'Issued for test' } })
+    : null;
+  const issuedDocNo = approvedRev?.body?.issued?.documentNumber;
+  const impactRes = revUserId ? await adminApi(`/api/admin/users/${revUserId}/deletion-impact`) : { status: 0 };
+  const delWithCert = revUserId ? await adminApi(`/api/admin/users/${revUserId}`, { method: 'DELETE' }) : { status: 0 };
+  const preservedDoc = issuedDocNo ? await IssuedDocument.findOne({ documentNumber: issuedDocNo }) : null;
+  const verifyRevoked = issuedDocNo
+    ? await call(`/api/public/verify/${encodeURIComponent(issuedDocNo)}`)
+    : { status: 0 };
+  const goneRevUser = revUserId ? await User.findById(revUserId) : null;
+  const revokeAudit = preservedDoc
+    ? await AuditLog.findOne({ action: 'DOCUMENT_REVOKED', targetId: preservedDoc._id })
+    : null;
+
   check(
-    'permanent user deletion enforces admin/self/issued-certificate guards and cleans up eligible users',
-    Boolean(tempId && tempApp && issuedStudent) &&
+    'permanent user deletion enforces guards, cleans up unissued data, and auto-revokes issued certificates',
+    Boolean(tempId && tempApp && revUserId && issuedDocNo) &&
       selfDelete.status === 400 &&
       nonAdminDel.status === 403 &&
-      delWithCert.status === 409 &&
       deactivateTemp.status === 200 &&
       delEligible.status === 200 &&
       !goneUser &&
       !goneProfile &&
       !goneApp &&
-      Boolean(deleteAudit)
+      Boolean(deleteAudit) &&
+      impactRes.status === 200 &&
+      impactRes.body?.activeIssuedCount === 1 &&
+      delWithCert.status === 200 &&
+      delWithCert.body?.autoRevokedCount === 1 &&
+      !goneRevUser &&
+      Boolean(preservedDoc && preservedDoc.isValid === false && preservedDoc.revocationReason) &&
+      verifyRevoked.status === 200 &&
+      verifyRevoked.body?.status === 'REVOKED' &&
+      verifyRevoked.body?.chainVerified !== false &&
+      Boolean(revokeAudit)
   );
 
   // Profile edit & photo upload/serve/delete checks

@@ -30,6 +30,7 @@ const NAV = {
     { to: '/admin/document-types', label: 'Document types', icon: Settings2 },
     { to: '/admin/users', label: 'Users', icon: Users },
     { to: '/admin/audit', label: 'Audit trail', icon: ScrollText },
+    { to: '/transparency', label: 'Transparency log', icon: Link2 },
     { to: '/profile', label: 'My profile', icon: UserCircle }
   ]
 };
@@ -71,9 +72,6 @@ export default function Shell({ children }) {
           <p className="mb-1.5 px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-white/45">Public trust</p>
           <NavLink to="/verify" onClick={() => setOpen(false)} className="nav-item">
             <ShieldCheck className="h-4 w-4 shrink-0" /> Verify portal
-          </NavLink>
-          <NavLink to="/transparency" onClick={() => setOpen(false)} className="nav-item">
-            <Link2 className="h-4 w-4 shrink-0" /> Transparency log
           </NavLink>
         </div>
       </nav>

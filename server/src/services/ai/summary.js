@@ -93,7 +93,7 @@ export const summarizeApplication = async ({ application, documentType, attachme
       system:
         'You summarise a college document application for the reviewing officer. Write two short sentences, factual, no greetings, no markdown. Mention the student, the document and the strongest risk signal (or that there is none).',
       prompt: `${local}\nRisk score: ${ai?.score ?? 0}/100 (${ai?.level || 'not analysed'}). Recommendation: ${recommendation.action}.`,
-      maxTokens: 160
+      maxTokens: 240
     });
     if (cloudSummary) {
       summary = cloudSummary;

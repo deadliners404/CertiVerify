@@ -21,13 +21,12 @@ const note = (outcome) => {
   }
 };
 
-const TIMEOUT_MS = Number(process.env.AI_TIMEOUT_MS || 8000);
+const TIMEOUT_MS = Number(process.env.AI_TIMEOUT_MS || 12000);
 
 export const cloudDiagnostics = () => ({ ...diagnostics, timeoutMs: TIMEOUT_MS });
 
-// Model names get retired (gemini-1.5-flash already returns 404), so unless a
-// model is pinned in .env we ask the API which ones exist and pick the best
-// cheap text model from the live list.
+// Model names get retired or hang on non-preview aliases, so unless a model is
+// pinned in .env we rank proven working preview / -latest text models first.
 const DEFAULT_MODEL = 'gemini-3.1-flash-lite-preview';
 const EXCLUDE = /image|tts|live|transcribe|audio|embedding|veo|imagen|nano-banana|robotics|computer-use|deep-research|customtools/i;
 
@@ -35,13 +34,13 @@ export const rankModels = (names = []) => {
   const usable = [...new Set(names)].filter((name) => name && !EXCLUDE.test(name));
   const preferences = [
     /^gemini-3\.1-flash-lite-preview$/i,
-    /^gemini-3(?:\.\d+)?-flash-lite/i,
-    /^gemini-3(?:\.\d+)?-flash/i,
     /^gemini-flash-lite-latest$/i,
+    /^gemini-3-flash-preview$/i,
     /^gemini-flash-latest$/i,
-    /^gemini-3/i,
-    /^gemini-[\d.]+-flash-lite/i,
-    /^gemini-[\d.]+-flash/i,
+    /^gemini-3(?:\.\d+)?-flash.*-preview$/i,
+    /^gemini-[\d.]+-flash-lite-preview$/i,
+    /^gemini-[\d.]+-flash-preview$/i,
+    /flash-lite/i,
     /flash/i
   ];
   const score = (name) => {
@@ -228,7 +227,7 @@ export const analyzeWithCloud = async ({ ocrText, declared }) => {
       return { used: true, provider: 'openai', result: safeJson(res.text) };
     }
 
-    const text = await geminiCall({ system: PROMPT, prompt, maxTokens: 400, json: true });
+    const text = await geminiCall({ system: PROMPT, prompt, maxTokens: 500, json: true });
     if (!text) return { used: false, reason: `Cloud AI unavailable: ${diagnostics.lastError || 'no response'}` };
     return { used: true, provider: 'gemini', result: safeJson(text) };
   } catch (err) {

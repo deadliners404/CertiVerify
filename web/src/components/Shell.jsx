@@ -2,23 +2,25 @@ import { useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, FilePlus2, Files, Users, Settings2, ScrollText, BarChart3,
-  LogOut, ShieldCheck, Menu, X, ClipboardList, UserPlus, Link2, Lock
+  LogOut, ShieldCheck, Menu, X, ClipboardList, UserPlus, Link2, Lock, UserCircle
 } from 'lucide-react';
 import { useAuth } from '../lib/auth.jsx';
 import { titleCase } from '../lib/format.js';
-import { BrandMark, ThemeToggle } from './ui.jsx';
+import { BrandMark, ThemeToggle, UserAvatar } from './ui.jsx';
 
 const NAV = {
   STUDENT: [
     { to: '/student', label: 'Overview', icon: LayoutDashboard, end: true },
     { to: '/student/new', label: 'New application', icon: FilePlus2 },
-    { to: '/student/applications', label: 'My applications', icon: Files }
+    { to: '/student/applications', label: 'My applications', icon: Files },
+    { to: '/profile', label: 'My profile', icon: UserCircle }
   ],
   HOD: [
     { to: '/staff', label: 'Review queue', icon: ClipboardList, end: true },
     { to: '/staff/registrations', label: 'Registrations', icon: UserPlus },
     { to: '/staff/documents', label: 'Issued documents', icon: Files },
-    { to: '/staff/students', label: 'Students', icon: Users }
+    { to: '/staff/students', label: 'Students', icon: Users },
+    { to: '/profile', label: 'My profile', icon: UserCircle }
   ],
   ADMIN: [
     { to: '/admin', label: 'Analytics', icon: BarChart3, end: true },
@@ -27,12 +29,13 @@ const NAV = {
     { to: '/staff/documents', label: 'Issued documents', icon: Files },
     { to: '/admin/document-types', label: 'Document types', icon: Settings2 },
     { to: '/admin/users', label: 'Users', icon: Users },
-    { to: '/admin/audit', label: 'Audit trail', icon: ScrollText }
+    { to: '/admin/audit', label: 'Audit trail', icon: ScrollText },
+    { to: '/profile', label: 'My profile', icon: UserCircle }
   ]
 };
 
 export default function Shell({ children }) {
-  const { user, logout } = useAuth();
+  const { user, photoUrl, logout } = useAuth();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const items = NAV[user?.role] || [];
@@ -76,15 +79,17 @@ export default function Shell({ children }) {
       </nav>
 
       <div className="relative rounded-2xl border border-white/15 bg-white/10 p-3 backdrop-blur">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/20 text-[11.5px] font-bold text-white ring-1 ring-white/25">
-            {user?.username?.slice(0, 2).toUpperCase()}
-          </div>
+        <NavLink
+          to="/profile"
+          onClick={() => setOpen(false)}
+          className="-m-1 flex items-center gap-2.5 rounded-xl p-1 transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
+        >
+          <UserAvatar user={user} photoUrl={photoUrl} decorative className="bg-white/20 text-white ring-1 ring-white/25" />
           <div className="min-w-0 flex-1">
-            <p className="truncate text-[12.5px] font-semibold text-white">{user?.username}</p>
+            <p className="truncate text-[12.5px] font-semibold text-white">{user?.fullName || user?.username}</p>
             <p className="truncate text-[10.5px] text-white/65">{titleCase(user?.role)} · {user?.department}</p>
           </div>
-        </div>
+        </NavLink>
         <button
           type="button"
           onClick={handleLogout}
@@ -149,12 +154,14 @@ export default function Shell({ children }) {
               <ShieldCheck className="h-3.5 w-3.5 text-brand-500" /> Verify portal
             </NavLink>
             <ThemeToggle />
-            <div
-              title={`${user?.username} (${user?.role})`}
-              className="brand-gradient flex h-9 w-9 items-center justify-center rounded-xl text-[11.5px] font-bold text-white ring-1 ring-brand-400/30"
+            <NavLink
+              to="/profile"
+              title="Open my profile"
+              aria-label="Open my profile"
+              className="rounded-xl transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
             >
-              {user?.username?.slice(0, 2).toUpperCase()}
-            </div>
+              <UserAvatar user={user} photoUrl={photoUrl} className="brand-gradient text-white ring-1 ring-brand-400/30" />
+            </NavLink>
           </div>
         </header>
 

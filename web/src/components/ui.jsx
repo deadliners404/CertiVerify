@@ -104,16 +104,16 @@ export const ThemeToggle = ({ compact = true, className = '' }) => {
   );
 };
 
-export const Field = ({ label, hint, error, required, children, className = '' }) => (
+export const Field = ({ label, htmlFor, errorId, hint, error, required, children, className = '' }) => (
   <div className={className}>
     {label && (
-      <label className="label">
+      <label htmlFor={htmlFor} className="label">
         {label} {required && <span className="text-rose-500">*</span>}
       </label>
     )}
     {children}
     {hint && !error && <p className="mt-1.5 text-[11.5px] text-ink-500">{hint}</p>}
-    {error && <p className="mt-1.5 text-[11.5px] font-medium text-rose-500">{error}</p>}
+    {error && <p id={errorId} className="mt-1.5 text-[11.5px] font-medium text-rose-500">{error}</p>}
   </div>
 );
 
@@ -170,6 +170,48 @@ export const AIBadge = ({ source = 'local', className = '' }) => {
 };
 
 export const Spinner = ({ className = '' }) => <Loader2 className={`h-4 w-4 animate-spin text-brand-500 ${className}`} />;
+
+export const UserAvatar = ({ user, photoUrl, size = 'sm', decorative = false, className = '' }) => {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [photoUrl]);
+
+  const sizes = {
+    sm: 'h-9 w-9 rounded-xl text-[11.5px]',
+    md: 'h-11 w-11 rounded-xl text-xs',
+    lg: 'h-20 w-20 rounded-2xl text-lg',
+    xl: 'h-24 w-24 rounded-2xl text-xl'
+  };
+
+  const displayName = user?.fullName || user?.username || 'U';
+  const initials = displayName
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p[0])
+    .join('')
+    .toUpperCase() || 'U';
+
+  return (
+    <div
+      aria-hidden={decorative || undefined}
+      className={`relative flex shrink-0 items-center justify-center overflow-hidden font-bold ${sizes[size]} ${className}`}
+    >
+      {photoUrl && !imgFailed ? (
+        <img
+          src={photoUrl}
+          alt={decorative ? '' : `${displayName} profile photo`}
+          onError={() => setImgFailed(true)}
+          className="h-full w-full object-cover"
+        />
+      ) : (
+        <span>{initials}</span>
+      )}
+    </div>
+  );
+};
 
 export const Skeleton = ({ className = '' }) => (
   <div className={`shimmer rounded-2xl border border-ink-200/50 bg-surface/40 ${className}`} />
@@ -232,10 +274,10 @@ export const Modal = ({ open, onClose, title, description, children, footer, siz
     <dialog
       ref={dialogRef}
       aria-labelledby={headingId}
-      closedby={dismissable ? 'any' : 'closerequest'}
+      closedby={dismissable ? 'any' : 'none'}
       onCancel={(e) => {
         e.preventDefault();
-        onClose?.();
+        if (dismissable) onClose?.();
       }}
       onClose={() => onClose?.()}
       className={`animate-scale-in w-[calc(100vw-1.5rem)] ${widths[size]} max-w-none overflow-visible`}
@@ -249,7 +291,8 @@ export const Modal = ({ open, onClose, title, description, children, footer, siz
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-ink-500 transition-colors hover:bg-ink-100 hover:text-ink-900"
+            disabled={!dismissable}
+            className="rounded-lg p-1.5 text-ink-500 transition-colors hover:bg-ink-100 hover:text-ink-900 disabled:cursor-not-allowed disabled:opacity-40"
             aria-label="Close dialog"
           >
             <X className="h-4 w-4" />
@@ -276,6 +319,7 @@ export const ConfirmModal = ({
   cancelLabel = 'Cancel',
   variant = 'danger',
   loading = false,
+  dismissable = true,
   children
 }) => (
   <Modal
@@ -284,9 +328,10 @@ export const ConfirmModal = ({
     title={title}
     description={description}
     size="sm"
+    dismissable={dismissable}
     footer={
       <>
-        <Button variant="secondary" onClick={onClose} autoFocus>{cancelLabel}</Button>
+        <Button variant="secondary" onClick={onClose} disabled={!dismissable} autoFocus>{cancelLabel}</Button>
         <Button variant={variant} loading={loading} onClick={onConfirm}>{confirmLabel}</Button>
       </>
     }

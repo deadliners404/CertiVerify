@@ -10,6 +10,10 @@ import { connectDB, stopDB } from '../config/db.js';
 import { createApp } from '../app.js';
 import { seedData } from '../seed.js';
 import User from '../models/User.js';
+import StudentProfile from '../models/StudentProfile.js';
+import Application from '../models/Application.js';
+import DocumentType from '../models/DocumentType.js';
+import AuditLog from '../models/AuditLog.js';
 import { sanitizeCsvCell, buildCsv } from '../../../web/src/lib/csv.js';
 
 const results = [];
@@ -65,6 +69,7 @@ const run = async () => {
 
   // 1. Malformed ObjectIds -> 400
   const badUserPatch = await adminApi('/api/admin/users/not-a-valid-id', { method: 'PATCH', body: { isActive: false } });
+  const badUserDel = await adminApi('/api/admin/users/not-a-valid-id', { method: 'DELETE' });
   const badDocTypePatch = await adminApi('/api/admin/document-types/not-a-valid-id', { method: 'PATCH', body: { name: 'X' } });
   const badDocTypeDel = await adminApi('/api/admin/document-types/not-a-valid-id', { method: 'DELETE' });
   const badStaffApprove = await hodLogin.api('/api/staff/applications/not-a-valid-id/approve', { method: 'POST', body: {} });
@@ -72,7 +77,7 @@ const run = async () => {
   const badAiSummary = await hodLogin.api('/api/ai/summary/not-a-valid-id');
   check(
     'malformed ObjectIds return 400 across admin/staff/student/ai routes',
-    [badUserPatch, badDocTypePatch, badDocTypeDel, badStaffApprove, badStudentDl, badAiSummary].every((r) => r.status === 400)
+    [badUserPatch, badUserDel, badDocTypePatch, badDocTypeDel, badStaffApprove, badStudentDl, badAiSummary].every((r) => r.status === 400)
   );
 
   // 2. Invalid audit date filters -> 400
@@ -130,6 +135,112 @@ const run = async () => {
   // Restore primary admin and remove temporary test admin
   await User.updateOne({ _id: adminId }, { role: 'ADMIN', isActive: true, status: 'ACTIVE' });
   await User.deleteOne({ _id: admin2Id });
+
+  // Permanent user delete safeguards & cascade cleanup
+  const selfDelete = await adminApi(`/api/admin/users/${adminId}`, { method: 'DELETE' });
+  const tempUserName = `sec_del_${crypto.randomBytes(3).toString('hex')}`;
+  const tempRes = await adminApi('/api/admin/users', {
+    method: 'POST',
+    body: {
+      username: tempUserName,
+      email: `${tempUserName}@gpmiraj.ac.in`,
+      password: 'Password@123',
+      role: 'STUDENT',
+      department: 'Computer Engineering',
+      enrollmentNo: `SECDEL${crypto.randomBytes(2).toString('hex').toUpperCase()}`
+    }
+  });
+  const tempId = tempRes.body?.user?.id;
+  const docType = await DocumentType.findOne();
+  let tempApp = null;
+  if (tempId && docType) {
+    tempApp = await Application.create({
+      applicationNo: `APP-SECDEL-${crypto.randomBytes(2).toString('hex').toUpperCase()}`,
+      student: tempId,
+      documentType: docType._id,
+      documentTypeCode: docType.code,
+      documentTypeName: docType.name,
+      status: 'DRAFT'
+    });
+  }
+  const nonAdminDel = tempId ? await hodLogin.api(`/api/admin/users/${tempId}`, { method: 'DELETE' }) : { status: 0 };
+  const issuedStudent = await User.findOne({ username: 'ananya' });
+  const delWithCert = issuedStudent
+    ? await adminApi(`/api/admin/users/${issuedStudent._id}`, { method: 'DELETE' })
+    : { status: 0 };
+  const deactivateTemp = tempId
+    ? await adminApi(`/api/admin/users/${tempId}`, { method: 'PATCH', body: { isActive: false } })
+    : { status: 0 };
+  const delEligible = tempId ? await adminApi(`/api/admin/users/${tempId}`, { method: 'DELETE' }) : { status: 0 };
+  const goneUser = tempId ? await User.findById(tempId) : null;
+  const goneProfile = tempId ? await StudentProfile.findOne({ user: tempId }) : null;
+  const goneApp = tempApp ? await Application.findById(tempApp._id) : null;
+  const deleteAudit = tempId ? await AuditLog.findOne({ action: 'USER_DELETED', targetId: tempId }) : null;
+  check(
+    'permanent user deletion enforces admin/self/issued-certificate guards and cleans up eligible users',
+    Boolean(tempId && tempApp && issuedStudent) &&
+      selfDelete.status === 400 &&
+      nonAdminDel.status === 403 &&
+      delWithCert.status === 409 &&
+      deactivateTemp.status === 200 &&
+      delEligible.status === 200 &&
+      !goneUser &&
+      !goneProfile &&
+      !goneApp &&
+      Boolean(deleteAudit)
+  );
+
+  // Profile edit & photo upload/serve/delete checks
+  const unauthPhoto = await call('/api/auth/profile/photo');
+  const fakePngForm = new FormData();
+  fakePngForm.append('photo', new Blob(['not-an-image'], { type: 'image/png' }), 'fake.png');
+  const fakePhotoRes = await fetch(`${base}/api/auth/profile/photo`, {
+    method: 'POST',
+    headers: { Cookie: studentLogin.cookie },
+    body: fakePngForm
+  });
+  const validPngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
+  const goodPngForm = new FormData();
+  goodPngForm.append('photo', new Blob([validPngBytes], { type: 'image/png' }), 'avatar.png');
+  const goodPhotoRes = await fetch(`${base}/api/auth/profile/photo`, {
+    method: 'POST',
+    headers: { Cookie: studentLogin.cookie },
+    body: goodPngForm
+  });
+  const goodPhotoJson = await goodPhotoRes.json();
+  const servedPhoto = await fetch(`${base}/api/auth/profile/photo`, { headers: { Cookie: studentLogin.cookie } });
+  const editProfileRes = await studentLogin.api('/api/auth/profile', {
+    method: 'PUT',
+    body: {
+      fullName: 'Sairaj Updated',
+      contactNo: '9876543210',
+      role: 'ADMIN',
+      department: 'Administration'
+    }
+  });
+  const delPhotoRes = await studentLogin.api('/api/auth/profile/photo', { method: 'DELETE' });
+  const missingPhotoAfterDel = await studentLogin.api('/api/auth/profile/photo');
+  // Restore seeded student details so downstream E2E smoke test stays unchanged.
+  await studentLogin.api('/api/auth/profile', {
+    method: 'PUT',
+    body: { fullName: 'Sairaj Ghadage', contactNo: '9000000000' }
+  });
+  check(
+    'profile editing and photo upload validate magic bytes, block role tampering, and serve/remove cleanly',
+    unauthPhoto.status === 401 &&
+      fakePhotoRes.status === 400 &&
+      goodPhotoRes.status === 200 &&
+      goodPhotoJson.user?.hasPhoto === true &&
+      servedPhoto.status === 200 &&
+      servedPhoto.headers.get('content-type') === 'image/png' &&
+      editProfileRes.status === 200 &&
+      editProfileRes.body?.user?.role === 'STUDENT' &&
+      editProfileRes.body?.user?.department === 'Computer Engineering' &&
+      editProfileRes.body?.user?.fullName === 'Sairaj Updated' &&
+      delPhotoRes.status === 200 &&
+      delPhotoRes.body?.user?.hasPhoto === false &&
+      missingPhotoAfterDel.status === 404
+  );
 
   server.close();
 

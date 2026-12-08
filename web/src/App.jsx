@@ -28,6 +28,7 @@ import AdminAnalytics from './pages/admin/Analytics.jsx';
 import AdminUsers from './pages/admin/Users.jsx';
 import AdminDocumentTypes from './pages/admin/DocumentTypes.jsx';
 import AdminAudit from './pages/admin/Audit.jsx';
+import Profile from './pages/Profile.jsx';
 
 const FullPageSpinner = () => (
   <div className="flex min-h-screen items-center justify-center bg-ink-50">
@@ -78,6 +79,7 @@ export default function App() {
       <Route path="/admin/users" element={<Protected roles={['ADMIN']}><AdminUsers /></Protected>} />
       <Route path="/admin/document-types" element={<Protected roles={['ADMIN']}><AdminDocumentTypes /></Protected>} />
       <Route path="/admin/audit" element={<Protected roles={['ADMIN']}><AdminAudit /></Protected>} />
+      <Route path="/profile" element={<Protected roles={['STUDENT', 'HOD', 'ADMIN']}><Profile /></Protected>} />
 
         <Route path="*" element={<NotFound />} />
       </Routes>

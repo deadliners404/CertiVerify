@@ -4,10 +4,10 @@ import { FilePlus2, Files, CheckCircle2, Clock, ArrowRight, FileBadge } from 'lu
 import api from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { formatDate, relativeTime } from '../../lib/format.js';
-import { Button, Card, EmptyState, PageHeader, Skeleton, StatCard, StatusPill } from '../../components/ui.jsx';
+import { Button, Card, EmptyState, PageHeader, Skeleton, StatCard, StatusPill, UserAvatar } from '../../components/ui.jsx';
 
 export default function Dashboard() {
-  const { user, profile } = useAuth();
+  const { user, profile, photoUrl } = useAuth();
   const [applications, setApplications] = useState(null);
   const [types, setTypes] = useState([]);
 
@@ -98,7 +98,18 @@ export default function Dashboard() {
           </Card>
 
           <Card cyber className="p-4">
-            <h3 className="text-[13.5px] font-bold text-white">Verified student identity</h3>
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <UserAvatar user={user} photoUrl={photoUrl} size="md" className="bg-white/15 text-white ring-1 ring-white/25" />
+                <div>
+                  <h3 className="text-[13.5px] font-bold text-white">Verified student identity</h3>
+                  <p className="text-[11px] text-emerald-200/75">{profile?.department}</p>
+                </div>
+              </div>
+              <Link to="/profile" className="rounded-lg border border-white/20 bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-white/20">
+                Edit
+              </Link>
+            </div>
             <dl className="mt-3 space-y-1.5 text-[12.5px]">
               <div className="flex justify-between gap-2"><dt className="text-emerald-200/75">Name</dt><dd className="font-medium text-white">{profile?.fullName}</dd></div>
               <div className="flex justify-between gap-2"><dt className="text-emerald-200/75">Enrollment</dt><dd className="font-mono text-emerald-100">{profile?.enrollmentNo}</dd></div>

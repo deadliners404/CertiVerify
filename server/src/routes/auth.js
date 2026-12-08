@@ -8,7 +8,7 @@ import RegistrationRequest from '../models/RegistrationRequest.js';
 import Otp from '../models/Otp.js';
 import { validate } from '../middleware/validate.js';
 import { requireAuth, signToken, setSessionCookie, clearSessionCookie } from '../middleware/auth.js';
-import { uploadPhoto, sniffImageType, withUpload } from '../middleware/upload.js';
+import { uploadPhoto, sniffImageType, withUpload, sendFile } from '../middleware/upload.js';
 import { recordAudit, AUDIT } from '../services/audit.js';
 import { issueOtp, verifyOtp, otpChannel } from '../services/otp.js';
 import { sendMail } from '../services/email.js';
@@ -297,12 +297,187 @@ router.post('/logout', (req, res) => {
   res.json({ ok: true });
 });
 
-router.get('/me', requireAuth, async (req, res) => {
-  let profile = null;
-  if (req.user.role === 'STUDENT') {
-    profile = await StudentProfile.findOne({ user: req.user._id });
+const loadProfilePayload = async (user) => {
+  const profile = user.role === 'STUDENT' ? await StudentProfile.findOne({ user: user._id }) : null;
+  const safeUser = user.toSafeJSON();
+  return {
+    user: {
+      ...safeUser,
+      fullName: safeUser.fullName || profile?.fullName || '',
+      contactNo: safeUser.contactNo || profile?.contactNo || '',
+      hasPhoto: Boolean(safeUser.hasPhoto || profile?.photoType)
+    },
+    profile
+  };
+};
+
+router.get('/me', requireAuth, async (req, res, next) => {
+  try {
+    return res.json(await loadProfilePayload(req.user));
+  } catch (err) {
+    return next(err);
   }
-  res.json({ user: req.user.toSafeJSON(), profile });
+});
+
+const editProfileSchema = z.object({
+  fullName: z.string().trim().min(2, 'Full name must be at least 2 characters.').max(100),
+  contactNo: z.string().trim().max(20, 'Contact number is too long.').optional().default(''),
+  guardianName: z.string().trim().max(100).optional(),
+  address: z.string().trim().max(300).optional(),
+  gender: z.enum(['', 'Male', 'Female', 'Other']).optional(),
+  dateOfBirth: z
+    .union([
+      z.string().trim().refine((v) => !v || (!Number.isNaN(Date.parse(v)) && new Date(v).getTime() <= Date.now() + 86400000), {
+        message: 'Enter a valid date of birth.'
+      }),
+      z.null()
+    ])
+    .optional()
+});
+
+router.put('/profile', requireAuth, validate(editProfileSchema), async (req, res, next) => {
+  try {
+    const data = req.validated.body;
+    const updatedUser = await User.findByIdAndUpdate(
+      req.user._id,
+      { fullName: data.fullName, contactNo: data.contactNo || '' },
+      { new: true }
+    );
+    if (!updatedUser) return res.status(404).json({ message: 'User not found.' });
+
+    if (req.user.role === 'STUDENT') {
+      const studentUpdate = {
+        fullName: data.fullName,
+        contactNo: data.contactNo || ''
+      };
+      if (data.guardianName !== undefined) studentUpdate.guardianName = data.guardianName;
+      if (data.address !== undefined) studentUpdate.address = data.address;
+      if (data.gender !== undefined) studentUpdate.gender = data.gender;
+      if (data.dateOfBirth !== undefined) {
+        studentUpdate.dateOfBirth = data.dateOfBirth ? new Date(data.dateOfBirth) : null;
+      }
+      await StudentProfile.findOneAndUpdate({ user: req.user._id }, studentUpdate, { new: true });
+    }
+
+    await recordAudit({
+      req,
+      action: AUDIT.PROFILE_UPDATED,
+      targetType: 'User',
+      targetId: req.user._id,
+      targetLabel: req.user.username
+    });
+
+    const payload = await loadProfilePayload(updatedUser);
+    return res.json({ ...payload, message: 'Profile updated.' });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.get('/profile/photo', requireAuth, async (req, res, next) => {
+  try {
+    let photoDoc = null;
+    if (req.user.role === 'STUDENT') {
+      photoDoc = await StudentProfile.findOne({ user: req.user._id }).select('+photo photoType');
+    }
+    if (!photoDoc?.photo) {
+      photoDoc = await User.findById(req.user._id).select('+photo photoType');
+    }
+    if (!photoDoc?.photo) {
+      return res.status(404).json({ message: 'No profile photo uploaded.' });
+    }
+    const ext = photoDoc.photoType === 'image/png' ? 'png' : 'jpg';
+    res.setHeader('Cache-Control', 'private, no-store');
+    return sendFile(res, {
+      contentType: photoDoc.photoType || 'image/jpeg',
+      filename: `${req.user.username}-photo.${ext}`,
+      data: photoDoc.photo
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.post('/profile/photo', requireAuth, withUpload(uploadPhoto, 2), async (req, res, next) => {
+  try {
+    if (!req.file?.buffer) {
+      return res.status(400).json({ message: 'Choose a JPG or PNG image to upload.' });
+    }
+    const image = sniffImageType(req.file.buffer);
+    if (!image) {
+      return res.status(400).json({ message: 'Photo must be a valid JPG or PNG image (checked from the file itself).' });
+    }
+
+    let currentUser = req.user;
+    if (req.user.role === 'STUDENT') {
+      const updatedProfile = await StudentProfile.findOneAndUpdate(
+        { user: req.user._id },
+        { photo: req.file.buffer, photoType: image.contentType }
+      );
+      if (updatedProfile) {
+        currentUser = await User.findByIdAndUpdate(req.user._id, { photo: null, photoType: null }, { new: true });
+      } else {
+        currentUser = await User.findByIdAndUpdate(
+          req.user._id,
+          { photo: req.file.buffer, photoType: image.contentType },
+          { new: true }
+        );
+      }
+    } else {
+      currentUser = await User.findByIdAndUpdate(
+        req.user._id,
+        { photo: req.file.buffer, photoType: image.contentType },
+        { new: true }
+      );
+    }
+    if (!currentUser) return res.status(404).json({ message: 'User not found.' });
+
+    await recordAudit({
+      req,
+      action: AUDIT.PROFILE_UPDATED,
+      targetType: 'User',
+      targetId: req.user._id,
+      targetLabel: req.user.username,
+      metadata: { photoUpdated: true }
+    });
+
+    const payload = await loadProfilePayload(currentUser);
+    return res.json({ ...payload, message: 'Profile photo updated.' });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.delete('/profile/photo', requireAuth, async (req, res, next) => {
+  try {
+    const updatedUser = await User.findByIdAndUpdate(
+      req.user._id,
+      { photo: null, photoType: null },
+      { new: true }
+    );
+    if (!updatedUser) return res.status(404).json({ message: 'User not found.' });
+
+    if (req.user.role === 'STUDENT') {
+      await StudentProfile.findOneAndUpdate(
+        { user: req.user._id },
+        { photo: null, photoType: null }
+      );
+    }
+
+    await recordAudit({
+      req,
+      action: AUDIT.PROFILE_UPDATED,
+      targetType: 'User',
+      targetId: req.user._id,
+      targetLabel: req.user.username,
+      metadata: { photoRemoved: true }
+    });
+
+    const payload = await loadProfilePayload(updatedUser);
+    return res.json({ ...payload, message: 'Profile photo removed.' });
+  } catch (err) {
+    return next(err);
+  }
 });
 
 // ------------------------------------------------------------- password reset

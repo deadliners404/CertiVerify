@@ -5,6 +5,7 @@ import Application from '../models/Application.js';
 import Attachment from '../models/Attachment.js';
 import DocumentType from '../models/DocumentType.js';
 import StudentProfile from '../models/StudentProfile.js';
+import User from '../models/User.js';
 import IssuedDocument from '../models/IssuedDocument.js';
 import { nextSequence } from '../models/Counter.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
@@ -38,19 +39,42 @@ router.get('/profile', async (req, res, next) => {
 });
 
 const profileSchema = z.object({
-  fullName: z.string().min(3).optional(),
-  contactNo: z.string().optional(),
-  address: z.string().optional(),
-  guardianName: z.string().optional(),
-  dateOfBirth: z.string().nullable().optional()
+  fullName: z.string().trim().min(2).max(100).optional(),
+  contactNo: z.string().trim().max(20).optional(),
+  address: z.string().trim().max(300).optional(),
+  guardianName: z.string().trim().max(100).optional(),
+  gender: z.enum(['', 'Male', 'Female', 'Other']).optional(),
+  dateOfBirth: z
+    .union([
+      z.string().trim().refine((v) => !v || (!Number.isNaN(Date.parse(v)) && new Date(v).getTime() <= Date.now() + 86400000), {
+        message: 'Enter a valid date of birth.'
+      }),
+      z.null()
+    ])
+    .optional()
 });
 
 router.put('/profile', validate(profileSchema), async (req, res, next) => {
   try {
     const data = req.validated.body;
     const update = { ...data };
-    if (data.dateOfBirth) update.dateOfBirth = new Date(data.dateOfBirth);
+    if (data.dateOfBirth !== undefined) {
+      update.dateOfBirth = data.dateOfBirth ? new Date(data.dateOfBirth) : null;
+    }
     const profile = await StudentProfile.findOneAndUpdate({ user: req.user._id }, update, { new: true });
+    if (data.fullName !== undefined || data.contactNo !== undefined) {
+      await User.findByIdAndUpdate(req.user._id, {
+        ...(data.fullName !== undefined ? { fullName: data.fullName } : {}),
+        ...(data.contactNo !== undefined ? { contactNo: data.contactNo } : {})
+      });
+    }
+    await recordAudit({
+      req,
+      action: AUDIT.PROFILE_UPDATED,
+      targetType: 'User',
+      targetId: req.user._id,
+      targetLabel: req.user.username
+    });
     res.json({ profile });
   } catch (err) {
     next(err);

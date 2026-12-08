@@ -29,7 +29,7 @@ export const connectDB = async () => {
     }
   }
 
-  await mongoose.connect(uri, { serverSelectionTimeoutMS: 8000 });
+  await mongoose.connect(uri, { serverSelectionTimeoutMS: 8000, maxPoolSize: 10 });
   console.log(`[db] connected ${usingMemory ? '(in-memory, data resets on restart)' : ''}`);
   return mongoose.connection;
 };

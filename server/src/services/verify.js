@@ -11,7 +11,7 @@ export const verifyByIdentifier = async (rawIdentifier) => {
 
   const doc = await IssuedDocument.findOne({
     $or: [{ verificationToken: raw }, { documentNumber: raw }, { documentNumber: raw.toUpperCase() }]
-  });
+  }).lean();
 
   if (!doc) {
     return {
@@ -37,7 +37,7 @@ export const verifyByIdentifier = async (rawIdentifier) => {
     if (doc.chainIndex === 1) {
       chainVerified = selfValid && doc.previousChainHash === 'GENESIS';
     } else {
-      const previous = await IssuedDocument.findOne({ chainIndex: doc.chainIndex - 1 }).select('chainHash');
+      const previous = await IssuedDocument.findOne({ chainIndex: doc.chainIndex - 1 }).select('chainHash').lean();
       chainVerified = selfValid && Boolean(previous && previous.chainHash === doc.previousChainHash);
     }
   }

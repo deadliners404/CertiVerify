@@ -1,13 +1,14 @@
+import mongoose from 'mongoose';
 import env from '../server/src/config/env.js';
 import { connectDB } from '../server/src/config/db.js';
-import { getSigningKeys, ensureSigningKeys } from '../server/src/services/crypto.js';
+import { ensureSigningKeys } from '../server/src/services/crypto.js';
 import { createApp } from '../server/src/app.js';
 import User from '../server/src/models/User.js';
 import { seedData } from '../server/src/seed.js';
 
 let app = null;
 let dbPromise = null;
-let seeded = false;
+let initialized = false;
 
 const getApp = async () => {
   if (!app) {
@@ -15,7 +16,6 @@ const getApp = async () => {
       const { randomBytes } = await import('node:crypto');
       env.jwtSecret = randomBytes(32).toString('hex');
     }
-    getSigningKeys();
     app = createApp();
   }
   return app;
@@ -23,19 +23,23 @@ const getApp = async () => {
 
 const ensureDb = async () => {
   if (!env.mongoUri) return { ok: false, error: 'MONGODB_URI is not configured in Vercel environment variables yet.' };
+  if (initialized && mongoose.connection.readyState === 1) {
+    return { ok: true, error: null };
+  }
   if (!dbPromise) {
     dbPromise = (async () => {
       await connectDB();
       await ensureSigningKeys();
-      if (!seeded) {
+      if (!initialized) {
         const users = await User.estimatedDocumentCount();
         if (users === 0) {
           await seedData({ quiet: true });
         }
-        seeded = true;
+        initialized = true;
       }
-    })().finally(() => {
+    })().catch((err) => {
       dbPromise = null;
+      throw err;
     });
   }
   try {

@@ -8,6 +8,7 @@ const PRIVATE_KEY_FILE = path.join(env.keysDir, 'signing-private.pem');
 const PUBLIC_KEY_FILE = path.join(env.keysDir, 'signing-public.pem');
 
 let cachedKeys = null;
+let keysSynced = false;
 
 const generateKeyPair = () => {
   fs.mkdirSync(env.keysDir, { recursive: true });
@@ -55,7 +56,10 @@ export const keyFingerprint = () => {
 // Persisting the RSA-2048 key pair in MongoDB ensures every instance signs and
 // verifies certificates with the exact same institutional key.
 export const ensureSigningKeys = async () => {
+  if (keysSynced && cachedKeys) return cachedKeys;
+
   if (process.env.CERT_PRIVATE_KEY && process.env.CERT_PUBLIC_KEY) {
+    keysSynced = true;
     return getSigningKeys();
   }
 
@@ -63,6 +67,7 @@ export const ensureSigningKeys = async () => {
   const existing = await SigningKey.findById(keyId).select('+privateKey').lean();
   if (existing?.privateKey && existing?.publicKey) {
     cachedKeys = { privateKey: existing.privateKey, publicKey: existing.publicKey };
+    keysSynced = true;
     return cachedKeys;
   }
 
@@ -70,12 +75,14 @@ export const ensureSigningKeys = async () => {
   const fingerprint = crypto.createHash('sha256').update(keys.publicKey).digest('hex').slice(0, 32);
   try {
     await SigningKey.create({ _id: keyId, ...keys, fingerprint });
+    keysSynced = true;
     return keys;
   } catch (err) {
     if (err?.code === 11000) {
       const winner = await SigningKey.findById(keyId).select('+privateKey').lean();
       if (winner?.privateKey && winner?.publicKey) {
         cachedKeys = { privateKey: winner.privateKey, publicKey: winner.publicKey };
+        keysSynced = true;
         return cachedKeys;
       }
     }

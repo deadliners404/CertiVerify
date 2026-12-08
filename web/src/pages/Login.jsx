@@ -1,16 +1,19 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { LogIn, Eye, EyeOff } from 'lucide-react';
+import { LogIn, Eye, EyeOff, ChevronDown } from 'lucide-react';
 import { useAuth, homeFor } from '../lib/auth.jsx';
 import { useToast } from '../lib/toast.jsx';
 import { Button, Field, Input } from '../components/ui.jsx';
 import AuthLayout from './AuthLayout.jsx';
 
-const DEMO = [
-  ['Student', 'sairaj', 'Student@123'],
-  ['HOD', 'hod.cse', 'Hod@12345'],
-  ['Admin', 'admin', 'Admin@12345']
-];
+const SHOW_DEMO = import.meta.env.VITE_SHOW_DEMO === 'true' || (import.meta.env.DEV && import.meta.env.VITE_SHOW_DEMO !== 'false');
+const DEMO = SHOW_DEMO
+  ? [
+      ['Student', 'sairaj', import.meta.env.VITE_DEMO_STUDENT_PASSWORD || 'Student@123'],
+      ['HOD', 'hod.cse', import.meta.env.VITE_DEMO_HOD_PASSWORD || 'Hod@12345'],
+      ['Admin', 'admin', import.meta.env.VITE_DEMO_ADMIN_PASSWORD || 'Admin@12345']
+    ]
+  : [];
 
 export default function Login() {
   const { login } = useAuth();
@@ -44,7 +47,7 @@ export default function Login() {
       subtitle="Students, department heads and the office use the same door."
       footer={
         <>
-          New student? <Link to="/register" className="font-semibold text-brand-600 hover:text-brand-700">Create an account</Link>
+          New student? <Link to="/register" className="font-semibold text-brand-600 hover:text-brand-700 dark:text-brand-300 dark:hover:text-brand-200">Create an account</Link>
           <span className="mx-2 text-ink-300">·</span>
           <Link to="/verify" className="font-medium text-ink-600 hover:text-ink-900">Verify a document</Link>
         </>
@@ -85,7 +88,7 @@ export default function Login() {
         </Field>
 
         <div className="flex justify-end">
-          <Link to="/forgot" className="text-[12.5px] font-medium text-ink-500 hover:text-brand-600">Forgot password?</Link>
+          <Link to="/forgot" className="text-[12.5px] font-medium text-ink-500 hover:text-brand-600 dark:hover:text-brand-300">Forgot password?</Link>
         </div>
 
         {pendingToken && (
@@ -101,22 +104,27 @@ export default function Login() {
         <Button type="submit" size="lg" className="w-full" loading={loading} icon={LogIn}>Sign in</Button>
       </form>
 
-      <div className="mt-6 rounded-xl border border-ink-200/80 bg-surface-2/80 p-3">
-        <p className="text-[11px] font-bold uppercase tracking-wider text-ink-500">Demo accounts</p>
-        <div className="mt-2 space-y-1.5">
-          {DEMO.map(([role, username, password]) => (
-            <button
-              key={username}
-              type="button"
-              onClick={() => setForm({ identifier: username, password })}
-              className="flex w-full items-center justify-between rounded-lg border border-ink-200/60 bg-surface px-2.5 py-1.5 text-left text-[12px] transition-colors hover:border-brand-400/50 hover:bg-brand-500/10"
-            >
-              <span className="font-semibold text-ink-800">{role}</span>
-              <span className="font-mono text-ink-500">{username} / {password}</span>
-            </button>
-          ))}
-        </div>
-      </div>
+      {SHOW_DEMO && DEMO.length > 0 && (
+        <details className="group mt-6 rounded-xl border border-ink-200/80 bg-surface-2/80 p-3">
+          <summary className="flex cursor-pointer list-none items-center justify-between text-[11px] font-bold uppercase tracking-wider text-ink-500 hover:text-ink-800">
+            <span>Demo accounts</span>
+            <ChevronDown className="h-3.5 w-3.5 transition-transform duration-200 group-open:rotate-180" />
+          </summary>
+          <div className="mt-2.5 space-y-1.5">
+            {DEMO.map(([role, username, password]) => (
+              <button
+                key={username}
+                type="button"
+                onClick={() => setForm({ identifier: username, password })}
+                className="flex w-full items-center justify-between rounded-lg border border-ink-200/60 bg-surface px-2.5 py-1.5 text-left text-[12px] transition-colors hover:border-brand-400/50 hover:bg-brand-500/10"
+              >
+                <span className="font-semibold text-ink-800">{role}</span>
+                <span className="font-mono text-ink-500">{username}</span>
+              </button>
+            ))}
+          </div>
+        </details>
+      )}
     </AuthLayout>
   );
 }

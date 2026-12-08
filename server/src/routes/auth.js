@@ -13,18 +13,10 @@ import { recordAudit, AUDIT } from '../services/audit.js';
 import { issueOtp, verifyOtp, otpChannel } from '../services/otp.js';
 import { sendMail } from '../services/email.js';
 import { registrationReceivedEmail } from '../services/emailTemplates.js';
+import { ACADEMIC_DEPARTMENTS } from '../config/departments.js';
 import env from '../config/env.js';
 
 const router = express.Router();
-
-const DEPARTMENTS = [
-  'Computer Engineering',
-  'Mechanical Engineering',
-  'Civil Engineering',
-  'Electrical Engineering',
-  'Electronics & Telecommunication',
-  'Information Technology'
-];
 
 const newToken = () => `REG-${new Date().getFullYear()}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
 
@@ -35,7 +27,9 @@ const registerSchema = z.object({
   password: z.string().min(8, 'Password must be at least 8 characters.'),
   fullName: z.string().min(3, 'Full name is required.'),
   enrollmentNo: z.string().min(4, 'Enrollment number is required.'),
-  department: z.string().min(2),
+  department: z.string().trim().refine((v) => ACADEMIC_DEPARTMENTS.includes(v), {
+    message: 'Select a valid academic department.'
+  }),
   yearOfStudy: z.string().min(1),
   academicYear: z.string().min(4),
   phone: z.string().optional().default(''),
@@ -169,7 +163,7 @@ router.post('/register/verify-otp', validate(z.object({ token: z.string().min(6)
     });
 
     const mail = registrationReceivedEmail({ fullName: request.fullName, token: request.token, department: request.department });
-    sendMail({ to: request.email, subject: mail.subject, html: mail.html, text: mail.text });
+    await sendMail({ to: request.email, subject: mail.subject, html: mail.html, text: mail.text });
 
     return res.json({
       token: request.token,
@@ -225,7 +219,7 @@ router.get('/register/status/:token', async (req, res, next) => {
   }
 });
 
-router.get('/departments', (req, res) => res.json(DEPARTMENTS));
+router.get('/departments', (req, res) => res.json(ACADEMIC_DEPARTMENTS));
 
 // ---------------------------------------------------------------------- login
 const loginSchema = z.object({ identifier: z.string().min(3), password: z.string().min(1) });

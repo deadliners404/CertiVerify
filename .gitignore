@@ -10,5 +10,9 @@ server/keys/
 .DS_Store
 .vscode/
 .idea/
+.vercel/
 *.log
 coverage/
+
+.vercel
+.env*

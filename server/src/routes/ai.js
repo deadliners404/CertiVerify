@@ -4,7 +4,7 @@ import Application from '../models/Application.js';
 import Attachment from '../models/Attachment.js';
 import DocumentType from '../models/DocumentType.js';
 import { requireAuth, requireRole, optionalAuth, canAccessDepartment } from '../middleware/auth.js';
-import { validate } from '../middleware/validate.js';
+import { validate, validateObjectId } from '../middleware/validate.js';
 import { uploadSingle, sniffFileType, withUpload } from '../middleware/upload.js';
 import { analyzeApplication } from '../services/ai/risk.js';
 import { runOcr, extractAndMatch } from '../services/ai/ocr.js';
@@ -73,7 +73,7 @@ router.post(
 );
 
 // ---- staff summary + suggested remarks ------------------------------------
-router.get('/summary/:applicationId', requireAuth, requireRole('HOD', 'ADMIN'), async (req, res, next) => {
+router.get('/summary/:applicationId', requireAuth, requireRole('HOD', 'ADMIN'), validateObjectId('applicationId'), async (req, res, next) => {
   try {
     const application = await Application.findById(req.params.applicationId);
     if (!application) return res.status(404).json({ message: 'Application not found.' });
@@ -94,10 +94,19 @@ router.get('/summary/:applicationId', requireAuth, requireRole('HOD', 'ADMIN'), 
   }
 });
 
-// ---- public explanation of a verification result --------------------------
-router.get('/explain/:identifier', async (req, res, next) => {
+const safeDecode = (value) => {
   try {
-    const result = await verifyByIdentifier(req.params.identifier);
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+};
+
+// ---- public explanation of a verification result --------------------------
+router.get(['/explain/:identifier', '/explain/*'], async (req, res, next) => {
+  try {
+    const raw = req.params.identifier ?? req.params[0] ?? '';
+    const result = await verifyByIdentifier(safeDecode(raw));
     const explanation = await explainVerification(result);
     res.json(explanation);
   } catch (err) {
@@ -135,7 +144,7 @@ router.post('/preview', requireAuth, requireRole('STUDENT'), withUpload(uploadSi
 });
 
 // ---- staff re-run of the full analysis ------------------------------------
-router.post('/applications/:id/analyze', requireAuth, requireRole('HOD', 'ADMIN'), async (req, res, next) => {
+router.post('/applications/:id/analyze', requireAuth, requireRole('HOD', 'ADMIN'), validateObjectId('id'), async (req, res, next) => {
   try {
     const application = await Application.findById(req.params.id);
     if (!application) return res.status(404).json({ message: 'Application not found.' });

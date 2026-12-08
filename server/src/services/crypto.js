@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import env from '../config/env.js';
+import SigningKey from '../models/SigningKey.js';
 
 const PRIVATE_KEY_FILE = path.join(env.keysDir, 'signing-private.pem');
 const PUBLIC_KEY_FILE = path.join(env.keysDir, 'signing-public.pem');
@@ -48,6 +49,38 @@ export const getSigningKeys = () => {
 export const keyFingerprint = () => {
   const { publicKey } = getSigningKeys();
   return crypto.createHash('sha256').update(publicKey).digest('hex').slice(0, 32);
+};
+
+// Serverless functions start with an empty /tmp directory on every cold start.
+// Persisting the RSA-2048 key pair in MongoDB ensures every instance signs and
+// verifies certificates with the exact same institutional key.
+export const ensureSigningKeys = async () => {
+  if (process.env.CERT_PRIVATE_KEY && process.env.CERT_PUBLIC_KEY) {
+    return getSigningKeys();
+  }
+
+  const keyId = 'institution-rsa-2048';
+  const existing = await SigningKey.findById(keyId).select('+privateKey').lean();
+  if (existing?.privateKey && existing?.publicKey) {
+    cachedKeys = { privateKey: existing.privateKey, publicKey: existing.publicKey };
+    return cachedKeys;
+  }
+
+  const keys = getSigningKeys();
+  const fingerprint = crypto.createHash('sha256').update(keys.publicKey).digest('hex').slice(0, 32);
+  try {
+    await SigningKey.create({ _id: keyId, ...keys, fingerprint });
+    return keys;
+  } catch (err) {
+    if (err?.code === 11000) {
+      const winner = await SigningKey.findById(keyId).select('+privateKey').lean();
+      if (winner?.privateKey && winner?.publicKey) {
+        cachedKeys = { privateKey: winner.privateKey, publicKey: winner.publicKey };
+        return cachedKeys;
+      }
+    }
+    throw err;
+  }
 };
 
 const canonicalize = (value) => {

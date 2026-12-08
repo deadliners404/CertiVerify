@@ -15,7 +15,7 @@ const loadTesseract = async () => {
   }
 };
 
-const OCR_TIMEOUT_MS = Number(process.env.OCR_TIMEOUT_MS || 45000);
+const OCR_TIMEOUT_MS = Number(process.env.OCR_TIMEOUT_MS || (process.env.VERCEL ? 12000 : 45000));
 
 const withTimeout = (promise, ms, label) =>
   Promise.race([
@@ -36,8 +36,12 @@ const createWorker = async () => {
   };
 
   const worker = await withTimeout(
-    tesseract.createWorker('eng', 1, { logger: () => {}, errorHandler: remember }),
-    60000,
+    tesseract.createWorker('eng', 1, {
+      logger: () => {},
+      errorHandler: remember,
+      ...(process.env.VERCEL ? { cachePath: '/tmp/tesseract-cache' } : {})
+    }),
+    process.env.VERCEL ? 15000 : 60000,
     'OCR engine start'
   );
 

@@ -1,0 +1,89 @@
+import env from '../server/src/config/env.js';
+import { connectDB } from '../server/src/config/db.js';
+import { getSigningKeys, ensureSigningKeys } from '../server/src/services/crypto.js';
+import { createApp } from '../server/src/app.js';
+import User from '../server/src/models/User.js';
+import { seedData } from '../server/src/seed.js';
+
+let app = null;
+let dbPromise = null;
+let seeded = false;
+
+const getApp = async () => {
+  if (!app) {
+    if (!env.jwtSecret) {
+      const { randomBytes } = await import('node:crypto');
+      env.jwtSecret = randomBytes(32).toString('hex');
+    }
+    getSigningKeys();
+    app = createApp();
+  }
+  return app;
+};
+
+const ensureDb = async () => {
+  if (!env.mongoUri) return { ok: false, error: 'MONGODB_URI is not configured in Vercel environment variables yet.' };
+  if (!dbPromise) {
+    dbPromise = (async () => {
+      await connectDB();
+      await ensureSigningKeys();
+      if (!seeded) {
+        const users = await User.estimatedDocumentCount();
+        if (users === 0) {
+          await seedData({ quiet: true });
+        }
+        seeded = true;
+      }
+    })().finally(() => {
+      dbPromise = null;
+    });
+  }
+  try {
+    await dbPromise;
+    return { ok: true, error: null };
+  } catch (err) {
+    return { ok: false, error: err?.message || 'Database connection failed.' };
+  }
+};
+
+const normalizeUrl = (req) => {
+  const url = new URL(req.url || '/api', 'http://localhost');
+  const sub = url.searchParams.get('__path');
+  if (sub !== null) {
+    url.searchParams.delete('__path');
+    const qs = url.searchParams.toString();
+    req.url = `/api/${sub}${qs ? `?${qs}` : ''}`;
+  }
+};
+
+export default async function handler(req, res) {
+  normalizeUrl(req);
+  const isHealth = String(req.url || '').startsWith('/api/health');
+
+  if (!env.mongoUri && !isHealth) {
+    return res.status(503).json({
+      message: 'MONGODB_URI is not configured in Vercel environment variables yet.'
+    });
+  }
+
+  const expressApp = await getApp();
+  const dbStatus = await ensureDb();
+
+  if (!dbStatus.ok && isHealth) {
+    return res.status(503).json({
+      status: 'DEGRADED',
+      service: 'certiverify',
+      database: 'disconnected',
+      error: dbStatus.error,
+      time: new Date().toISOString()
+    });
+  }
+
+  if (!dbStatus.ok) {
+    return res.status(503).json({
+      message: `Database connection failed: ${dbStatus.error}`
+    });
+  }
+
+  return expressApp(req, res);
+}

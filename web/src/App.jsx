@@ -60,7 +60,7 @@ export default function App() {
       <Route path="/forgot" element={<Forgot />} />
       <Route path="/register/status/:token" element={<RegisterStatus />} />
       <Route path="/verify" element={<Verify />} />
-      <Route path="/verify/:identifier" element={<Verify />} />
+      <Route path="/verify/*" element={<Verify />} />
       <Route path="/transparency" element={<Transparency />} />
 
       <Route path="/student" element={<Protected roles={['STUDENT']}><StudentDashboard /></Protected>} />

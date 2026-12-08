@@ -20,14 +20,45 @@ export const createApp = () => {
   const app = express();
 
   app.set('trust proxy', 1);
-  app.use(helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false }));
+  // Keep CSP in report-only mode so Google Fonts, inline theme initialization,
+  // and PDF blob previews work reliably without risking browser lockouts.
+  app.use(
+    helmet({
+      crossOriginEmbedderPolicy: false,
+      referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+      contentSecurityPolicy: {
+        reportOnly: true,
+        directives: {
+          defaultSrc: ["'self'"],
+          baseUri: ["'self'"],
+          fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
+          styleSrc: ["'self'", 'https://fonts.googleapis.com', "'unsafe-inline'"],
+          scriptSrc: ["'self'", "'unsafe-inline'"],
+          imgSrc: ["'self'", 'data:', 'blob:'],
+          frameSrc: ["'self'", 'blob:'],
+          objectSrc: ["'self'", 'blob:'],
+          connectSrc: ["'self'"],
+          formAction: ["'self'"],
+          frameAncestors: ["'self'"],
+          upgradeInsecureRequests: env.isProd ? [] : null
+        }
+      }
+    })
+  );
   app.use(express.json({ limit: '1mb' }));
   app.use(express.urlencoded({ extended: true }));
   app.use(cookieParser());
 
   const allowed = new Set(
-    [env.publicBaseUrl, 'http://localhost:5173', 'http://127.0.0.1:5173', `http://localhost:${env.port}`]
-      .filter(Boolean)
+    [
+      env.publicBaseUrl,
+      process.env.VERCEL_URL && `https://${process.env.VERCEL_URL}`,
+      process.env.VERCEL_BRANCH_URL && `https://${process.env.VERCEL_BRANCH_URL}`,
+      process.env.VERCEL_PROJECT_PRODUCTION_URL && `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`,
+      'http://localhost:5173',
+      'http://127.0.0.1:5173',
+      `http://localhost:${env.port}`
+    ].filter(Boolean)
   );
 
   app.use(cors({
@@ -38,14 +69,19 @@ export const createApp = () => {
     credentials: true
   }));
 
-  const apiLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 600, standardHeaders: true, legacyHeaders: false });
-  const authLimiter = rateLimit({
-    windowMs: 15 * 60 * 1000,
-    max: 20,
-    standardHeaders: true,
-    legacyHeaders: false,
-    message: { message: 'Too many attempts. Please wait a few minutes and try again.' }
-  });
+  // Three simple rate limiters: general API, auth/OTP flows, and public verification.
+  const makeLimiter = (max, message) =>
+    rateLimit({
+      windowMs: 15 * 60 * 1000,
+      max,
+      standardHeaders: true,
+      legacyHeaders: false,
+      ...(message ? { message: { message } } : {})
+    });
+
+  const apiLimiter = makeLimiter(600);
+  const authLimiter = makeLimiter(25, 'Too many attempts. Please wait a few minutes and try again.');
+  const publicLimiter = makeLimiter(90, 'Too many requests. Please slow down and try again shortly.');
 
   // Reports the database state too, so a half-started API is obvious.
   app.get('/api/health', (req, res) => {
@@ -60,9 +96,17 @@ export const createApp = () => {
   });
 
   app.use('/api', apiLimiter);
-  app.use('/api/auth/login', authLimiter);
-  app.use('/api/auth/register', authLimiter);
-  app.use('/api/auth/forgot', authLimiter);
+  app.post('/api/auth/login', authLimiter);
+  app.post('/api/auth/register', authLimiter);
+  app.post('/api/auth/register/verify-otp', authLimiter);
+  app.post('/api/auth/register/resend-otp', authLimiter);
+  app.get('/api/auth/register/status/:token', authLimiter);
+  app.post('/api/auth/forgot', authLimiter);
+  app.post('/api/auth/reset', authLimiter);
+  app.use('/api/public/verify', publicLimiter);
+  app.post('/api/public/verify-file', publicLimiter);
+  app.use('/api/ai/explain', publicLimiter);
+  app.post('/api/ai/assistant', publicLimiter);
 
   app.use('/api/auth', authRoutes);
   app.use('/api/public', publicRoutes);
@@ -73,7 +117,7 @@ export const createApp = () => {
 
   // Serve the built frontend from the same origin in production, so cookies
   // and CORS behave exactly as they do behind the Vite dev proxy.
-  if (fs.existsSync(env.webDist)) {
+  if (!process.env.VERCEL && fs.existsSync(env.webDist)) {
     app.use(express.static(env.webDist));
     app.get(/^(?!\/api).*/, (req, res) => res.sendFile(path.join(env.webDist, 'index.html')));
   }

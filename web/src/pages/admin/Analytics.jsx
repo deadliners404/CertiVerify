@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { BarChart3, FileCheck2, Users, Clock, ShieldCheck, Ban, TrendingUp } from 'lucide-react';
+import { BarChart3, FileCheck2, Users, Clock, ShieldCheck, Ban, TrendingUp, AlertTriangle, RefreshCw } from 'lucide-react';
 import api from '../../lib/api.js';
 import { titleCase } from '../../lib/format.js';
-import { Card, PageHeader, Skeleton, StatCard } from '../../components/ui.jsx';
+import { Button, Card, PageHeader, Skeleton, StatCard } from '../../components/ui.jsx';
 
 const Bar = ({ label, value, max, tone = 'bg-brand-500' }) => (
   <div>
@@ -27,10 +27,29 @@ const ChartCard = ({ title, subtitle, children }) => (
 
 export default function Analytics() {
   const [data, setData] = useState(null);
+  const [error, setError] = useState('');
+
+  const load = () => {
+    setError('');
+    setData(null);
+    api.get('/admin/analytics').then(setData).catch((err) => setError(err.message || 'Could not load analytics.'));
+  };
 
   useEffect(() => {
-    api.get('/admin/analytics').then(setData).catch(() => setData(null));
+    load();
   }, []);
+
+  if (error) {
+    return (
+      <div>
+        <PageHeader title="Analytics" subtitle="How the document office is performing." />
+        <Card className="flex flex-wrap items-center justify-between gap-3 border-rose-500/30 bg-rose-500/10 p-5 text-[13px] text-rose-700 dark:text-rose-300">
+          <span className="flex items-center gap-2"><AlertTriangle className="h-4 w-4 shrink-0" /> {error}</span>
+          <Button size="sm" variant="secondary" icon={RefreshCw} onClick={load}>Retry</Button>
+        </Card>
+      </div>
+    );
+  }
 
   if (!data) {
     return (
@@ -67,7 +86,7 @@ export default function Analytics() {
 
         <ChartCard title="Applications by department">
           {Object.entries(byDepartment).sort((a, b) => b[1] - a[1]).map(([label, value]) => (
-            <Bar key={label} label={label} value={value} max={maxDept} tone="bg-sky-500" />
+            <Bar key={label} label={label} value={value} max={maxDept} tone="bg-teal-500" />
           ))}
           {Object.keys(byDepartment).length === 0 && <p className="text-[12.5px] text-ink-500">No data yet.</p>}
         </ChartCard>
@@ -109,12 +128,12 @@ export default function Analytics() {
           <h2 className="text-[13.5px] font-bold text-white">Signing configuration</h2>
           <div className="mt-3 grid gap-2 text-[12px] sm:grid-cols-2">
             <div className="rounded-xl border border-white/15 bg-white/10 p-2.5">
-              <p className="text-[10.5px] font-semibold uppercase tracking-wide text-blue-200/75">Algorithm</p>
+              <p className="text-[10.5px] font-semibold uppercase tracking-wide text-emerald-200/75">Algorithm</p>
               <p className="font-mono text-white">{system.algorithm}</p>
             </div>
             <div className="rounded-xl border border-white/15 bg-white/10 p-2.5">
-              <p className="text-[10.5px] font-semibold uppercase tracking-wide text-blue-200/75">Public key fingerprint</p>
-              <p className="truncate font-mono text-[11px] text-blue-100">{system.keyFingerprint}</p>
+              <p className="text-[10.5px] font-semibold uppercase tracking-wide text-emerald-200/75">Public key fingerprint</p>
+              <p className="truncate font-mono text-[11px] text-emerald-100">{system.keyFingerprint}</p>
             </div>
           </div>
           <div className="mt-3 flex flex-wrap gap-2">

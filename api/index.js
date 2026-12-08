@@ -1,6 +1,5 @@
-import mongoose from 'mongoose';
 import env from '../server/src/config/env.js';
-import { connectDB } from '../server/src/config/db.js';
+import { connectDB, isDbConnected } from '../server/src/config/db.js';
 import { ensureSigningKeys } from '../server/src/services/crypto.js';
 import { createApp } from '../server/src/app.js';
 import User from '../server/src/models/User.js';
@@ -23,7 +22,7 @@ const getApp = async () => {
 
 const ensureDb = async () => {
   if (!env.mongoUri) return { ok: false, error: 'MONGODB_URI is not configured in Vercel environment variables yet.' };
-  if (initialized && mongoose.connection.readyState === 1) {
+  if (initialized && isDbConnected()) {
     return { ok: true, error: null };
   }
   if (!dbPromise) {

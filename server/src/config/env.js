@@ -60,9 +60,9 @@ export const env = {
   ai: {
     ocrEnabled: bool(process.env.AI_OCR_ENABLED, true),
     cloudEnabled: bool(process.env.AI_CLOUD_ENABLED, false),
-    cloudProvider: (process.env.AI_CLOUD_PROVIDER || 'gemini').toLowerCase(),
-    cloudKey: process.env.AI_CLOUD_KEY || '',
-    cloudModel: process.env.AI_CLOUD_MODEL || ''
+    cloudProvider: clean(process.env.AI_CLOUD_PROVIDER).toLowerCase() || 'gemini',
+    cloudKey: clean(process.env.AI_CLOUD_KEY) || clean(process.env.GEMINI_API_KEY),
+    cloudModel: clean(process.env.AI_CLOUD_MODEL)
   },
   isProd: (process.env.NODE_ENV || 'development') === 'production'
 };

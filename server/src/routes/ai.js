@@ -61,10 +61,9 @@ router.post(
       }
 
       const result = await askAssistant({ question: req.validated.body.question, user: req.user, types, applications });
-      const diagnostics = cloudDiagnostics();
       res.json({
         ...result,
-        cloudNote: env.ai.cloudEnabled && result.source !== 'cloud' ? diagnostics.lastError || 'Cloud call did not return an answer.' : null
+        cloudNote: env.ai.cloudEnabled && result.source !== 'cloud' ? 'Cloud AI temporarily unavailable' : null
       });
     } catch (err) {
       next(err);

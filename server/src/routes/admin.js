@@ -15,6 +15,7 @@ import { validate, validateObjectId } from '../middleware/validate.js';
 import { recordAudit, AUDIT } from '../services/audit.js';
 import { keyFingerprint } from '../services/crypto.js';
 import { generateDocumentPdf } from '../services/pdf.js';
+import { cloudAvailable, cloudDiagnostics } from '../services/ai/cloud.js';
 import env from '../config/env.js';
 
 const router = express.Router();
@@ -390,7 +391,7 @@ router.get('/analytics', async (req, res, next) => {
   try {
     const [users, applications, documents] = await Promise.all([
       User.find().select('role department isActive'),
-      Application.find().select('status documentTypeCode documentTypeName profileSnapshot submittedAt decidedAt ai.level'),
+      Application.find().select('status documentTypeCode documentTypeName profileSnapshot submittedAt decidedAt createdAt ai.level'),
       IssuedDocument.find().select('isValid documentTypeCode issueDate')
     ]);
 
@@ -405,11 +406,20 @@ router.get('/analytics', async (req, res, next) => {
       return acc;
     }, {});
 
-    const byDepartment = applications.reduce((acc, a) => {
+    const byDepartment = {};
+    const deptBuckets = {};
+    for (const a of applications) {
       const key = a.profileSnapshot?.department || 'Unknown';
-      acc[key] = (acc[key] || 0) + 1;
-      return acc;
-    }, {});
+      byDepartment[key] = (byDepartment[key] || 0) + 1;
+      if (!deptBuckets[key]) {
+        deptBuckets[key] = { department: key, total: 0, approved: 0, pending: 0, rejected: 0 };
+      }
+      deptBuckets[key].total += 1;
+      if (a.status === 'APPROVED') deptBuckets[key].approved += 1;
+      else if (a.status === 'PENDING') deptBuckets[key].pending += 1;
+      else if (a.status === 'REJECTED') deptBuckets[key].rejected += 1;
+    }
+    const departmentStats = Object.values(deptBuckets).sort((a, b) => b.total - a.total);
 
     const byRisk = applications.reduce((acc, a) => {
       const key = a.ai?.level || 'NOT_ANALYSED';
@@ -423,10 +433,33 @@ router.get('/analytics', async (req, res, next) => {
       : 0;
 
     const monthly = {};
-    for (const doc of documents) {
-      const key = new Date(doc.issueDate).toISOString().slice(0, 7);
-      monthly[key] = (monthly[key] || 0) + 1;
+    const monthlyMap = {};
+    const ensureMonth = (key) => {
+      if (!monthlyMap[key]) monthlyMap[key] = { month: key, applications: 0, issued: 0, approved: 0, rejected: 0 };
+      return monthlyMap[key];
+    };
+
+    for (const a of applications) {
+      const dt = a.submittedAt || a.createdAt;
+      const d = dt ? new Date(dt) : null;
+      if (!d || Number.isNaN(d.getTime())) continue;
+      const key = d.toISOString().slice(0, 7);
+      const bucket = ensureMonth(key);
+      bucket.applications += 1;
+      if (a.status === 'APPROVED') bucket.approved += 1;
+      if (a.status === 'REJECTED') bucket.rejected += 1;
     }
+
+    for (const doc of documents) {
+      const d = doc.issueDate ? new Date(doc.issueDate) : null;
+      if (!d || Number.isNaN(d.getTime())) continue;
+      const key = d.toISOString().slice(0, 7);
+      monthly[key] = (monthly[key] || 0) + 1;
+      ensureMonth(key).issued += 1;
+    }
+
+    const monthlyTrend = Object.values(monthlyMap).sort((a, b) => a.month.localeCompare(b.month));
+    const cloudDiag = cloudDiagnostics();
 
     res.json({
       totals: {
@@ -444,8 +477,20 @@ router.get('/analytics', async (req, res, next) => {
       byStatus,
       byType,
       byDepartment,
+      departmentStats,
       byRisk,
       monthly,
+      monthlyTrend,
+      cloudAi: {
+        enabled: env.ai.cloudEnabled,
+        configured: cloudAvailable(),
+        provider: env.ai.cloudProvider,
+        model: cloudDiag.resolvedModel || env.ai.cloudModel || 'auto-detect',
+        modelSource: cloudDiag.modelSource,
+        lastError: cloudDiag.lastError,
+        lastSuccessAt: cloudDiag.lastSuccessAt,
+        calls: cloudDiag.calls
+      },
       system: { keyFingerprint: keyFingerprint(), algorithm: 'RSA-SHA256', institution: env.institution.name }
     });
   } catch (err) {

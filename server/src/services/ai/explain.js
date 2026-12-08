@@ -78,7 +78,7 @@ export const explainVerification = async (result) => {
       system:
         'You explain a document verification result to an employer in plain English. Two short sentences maximum, no markdown, no greetings. Be factual and never claim more certainty than the data supports.',
       prompt: `Status: ${result.status}. Document: ${result.documentTypeName} ${result.documentNumber}. Integrity verified: ${result.integrityVerified}. Signature verified: ${result.signatureVerified}. Reason: ${result.revocationReason || 'n/a'}.`,
-      maxTokens: 140
+      maxTokens: 220
     });
     if (cloudText) {
       paragraphs = [cloudText, ...template.paragraphs.slice(0, 1)];

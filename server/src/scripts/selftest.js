@@ -107,11 +107,13 @@ const run = async () => {
   const picked = pickModel([
     'gemini-2.5-flash-lite',
     'gemini-2.5-flash',
+    'gemini-3.1-flash-lite',
     'gemini-3.1-flash-lite-preview',
+    'gemini-flash-lite-latest',
     'gemini-3-flash-preview',
     'gemini-2.5-flash-preview-tts'
   ]);
-  check('Gemini model picker prefers current flash-lite model over retired 2.5/tts models', picked === 'gemini-3.1-flash-lite-preview', picked || 'none');
+  check('Gemini model picker prefers current flash-lite preview over retired/non-preview aliases', picked === 'gemini-3.1-flash-lite-preview', picked || 'none');
 
   const failed = results.filter((r) => !r.ok);
   console.log(`\n${results.length - failed.length}/${results.length} checks passed`);

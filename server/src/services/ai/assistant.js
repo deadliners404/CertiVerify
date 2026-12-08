@@ -149,10 +149,36 @@ const LOCAL_ANSWERS = {
     ].filter(Boolean).join('\n')
 };
 
-const CLOUD_SYSTEM = `You are the assistant inside CertiVerify, the document office of ${env.institution.name}.
-Answer in at most 90 words, in plain English, using only the context given.
-If the answer is not in the context, say you are not sure and point the person to the office.
-Never invent fees, dates or document numbers. Use short sentences and no markdown headings.`;
+const CLOUD_SYSTEM = `You are the helpful office assistant for CertiVerify at ${env.institution.name} (${env.institution.affiliation}).
+Answer concisely in plain English (max 110 words) using the platform facts and context provided.
+Rules:
+- Greet users briefly only when they greet you first; otherwise answer the question directly.
+- Clearly distinguish required vs optional uploaded files.
+- Never invent fees, unlisted rules, or fake document numbers.
+- Reference helpful portal routes like /verify, /register, /student/new, /student/applications, /profile, or /transparency when relevant.
+- If a question asks for private records you cannot see or falls outside CertiVerify, say so honestly and advise contacting the institute office.
+Use short sentences or bullet points without markdown headings.`;
+
+const PLATFORM_FACTS = [
+  'REGISTRATION & ACCOUNT: Students register at /register with a JPG/PNG passport photo (max 2 MB), verify OTP by email, track status at /register/status/:token, and sign in once approved by their department HOD. Signed-in users can edit their profile and photo at /profile.',
+  'APPLYING FOR CERTIFICATES: Signed-in students apply at /student/new, upload required PDF/JPG/PNG files (max 4 MB per file, verified from file bytes), and submit. After HOD/Admin approval, signed PDFs are downloaded from /student/applications.',
+  'AI CHECKS: Every submission gets an advisory 0-100 risk score using duplicate file/image hashing, OCR text cross-checking, and image forensics. HOD/Admin always makes the final decision.',
+  'PUBLIC VERIFICATION: Anyone (employers, students, visitors) can verify a certificate at /verify with no login by entering the document number, scanning its QR code, or uploading the PDF file. Verification recomputes the SHA-256 record digest, verifies the RSA-2048 digital signature, checks expiry/revocation, and validates the append-only hash chain shown at /transparency.',
+  'STATUSES: Verification states are VALID, REVOKED (withdrawn by institution), EXPIRED, TAMPERED, BAD_SIGNATURE, or NOT_FOUND.'
+].join('\n');
+
+const formatDocTypes = (types = []) => {
+  if (!types.length) return 'none configured';
+  return types
+    .map((t) => {
+      const files = (t.requirements || [])
+        .map((r) => `${r.label} (${r.required === false ? 'optional' : 'required'})`)
+        .join(', ');
+      const validity = t.validityDays > 0 ? `valid ${t.validityDays} days` : 'no expiry';
+      return `• ${t.name}: ${t.processingDays} working day(s), ${validity}; files: ${files || 'none required'}`;
+    })
+    .join('\n');
+};
 
 export const askAssistant = async ({ question, user, types = [], applications = [] }) => {
   const topic = detectTopic(question);
@@ -170,14 +196,26 @@ export const askAssistant = async ({ question, user, types = [], applications = 
   if (cloudAvailable()) {
     const prompt = [
       `QUESTION: ${question}`,
-      `DOCUMENT TYPES: ${types.map((t) => `${t.name} (${t.processingDays} days, files: ${(t.requirements || []).map((r) => r.label).join(', ') || 'none'})`).join(' | ')}`,
-      user ? `SIGNED IN AS: ${user.username}, role ${user.role}, department ${user.department}` : 'SIGNED IN AS: visitor',
-      applications.length
-        ? `THEIR APPLICATIONS: ${applications.slice(0, 5).map((a) => `${a.documentTypeName} = ${a.status}`).join(', ')}`
-        : 'THEIR APPLICATIONS: none'
-    ].join('\n');
+      '',
+      'AVAILABLE CERTIFICATE TYPES:',
+      formatDocTypes(types),
+      '',
+      'PLATFORM FACTS:',
+      PLATFORM_FACTS,
+      '',
+      user
+        ? `CURRENT USER: ${user.fullName || user.username} (role: ${user.role}, department: ${user.department})`
+        : 'CURRENT USER: public visitor (not signed in)',
+      user?.role === 'STUDENT'
+        ? applications.length
+          ? `THEIR RECENT APPLICATIONS: ${applications.slice(0, 5).map((a) => `${a.documentTypeName} = ${a.status}`).join(', ')}`
+          : 'THEIR RECENT APPLICATIONS: none yet'
+        : ''
+    ]
+      .filter(Boolean)
+      .join('\n');
 
-    const cloudAnswer = await complete({ system: CLOUD_SYSTEM, prompt, maxTokens: 280 });
+    const cloudAnswer = await complete({ system: CLOUD_SYSTEM, prompt, maxTokens: 320 });
     if (cloudAnswer) {
       const payload = {
         answer: cloudAnswer,

@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import {
   ShieldCheck, Search, FileBadge, LogOut, ArrowRightLeft, QrCode,
   Lock, ScanLine, Sparkles, CheckCircle2, Building2, Bot, Gauge, Fingerprint,
-  Zap, ChevronRight, Link2, HelpCircle, ChevronDown, ArrowRight, FileCheck2,
+  Zap, ChevronRight, HelpCircle, ChevronDown, ArrowRight, FileCheck2,
   KeyRound, Blocks, FileSignature
 } from 'lucide-react';
 import api from '../lib/api.js';
@@ -168,10 +168,6 @@ export default function Landing() {
               <Link to="/verify" className="font-semibold text-ink-700 hover:text-brand-600 dark:hover:text-brand-300">
                 Upload PDF or scan QR
               </Link>
-              <span className="text-ink-300">·</span>
-              <Link to="/transparency" className="inline-flex items-center gap-1 font-semibold text-ink-700 hover:text-brand-600 dark:hover:text-brand-300">
-                <Link2 className="h-3.5 w-3.5 text-brand-500" /> Transparency log
-              </Link>
             </div>
 
             {stats && (
@@ -272,7 +268,7 @@ export default function Landing() {
                     <p className="mt-1 text-emerald-400">verified in browser via Web Crypto API ✓</p>
                   </div>
                   <p className="text-[11.5px] leading-relaxed text-white/75">
-                    Inspect and recompute the full institutional chain live in your browser on the Transparency Ledger page.
+                    Every issued certificate chains into an append-only SHA-256 ledger audited from the Admin console.
                   </p>
                 </div>
               )}
@@ -435,9 +431,9 @@ export default function Landing() {
               <Link to="/verify">
                 <Button className="w-full" icon={ShieldCheck}>Open verification portal</Button>
               </Link>
-              <Link to="/transparency">
+              <Link to="/register">
                 <Button variant="secondary" className="w-full border-white/25 bg-white/10 text-white hover:bg-white/20" icon={ArrowRight}>
-                  Inspect transparency ledger
+                  Student registration
                 </Button>
               </Link>
             </div>

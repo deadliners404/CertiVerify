@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react';
-import { ShieldCheck, KeyRound, Link2, CheckCircle2, AlertTriangle, Copy, Check, Download, RefreshCw } from 'lucide-react';
+import { ShieldCheck, KeyRound, CheckCircle2, AlertTriangle, Copy, Check, Download, RefreshCw } from 'lucide-react';
 import api from '../lib/api.js';
 import { formatDate } from '../lib/format.js';
-import PublicLayout from '../components/PublicLayout.jsx';
-import { Button, Card, Skeleton, Table } from '../components/ui.jsx';
+import { Button, Card, PageHeader, Skeleton, Table } from '../components/ui.jsx';
 
 const sha256Hex = async (text) => {
   const bytes = new TextEncoder().encode(text);
@@ -63,27 +62,18 @@ export default function Transparency() {
   };
 
   return (
-    <PublicLayout>
-      <main className="mx-auto max-w-5xl px-4 py-10 sm:px-6 lg:py-14">
-        <div className="animate-fade-up flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <span className="chip">
-              <Link2 className="h-3 w-3" /> Public transparency log
-            </span>
-            <h1 className="mt-3 font-display text-[28px] font-bold tracking-tight text-ink-950 sm:text-[32px]">
-              Signing key & append-only chain
-            </h1>
-            <p className="mt-1 max-w-2xl text-[13.5px] text-ink-500">
-              Every issued certificate links to the one before it using SHA-256. No personal student data is published here—only cryptographic digests.
-            </p>
-          </div>
-          <Button variant="secondary" size="sm" icon={RefreshCw} loading={loading} onClick={load}>Refresh</Button>
-        </div>
+    <div className="animate-in">
+      <PageHeader
+        eyebrow="Admin cryptographic log"
+        title="Transparency ledger"
+        subtitle="Institution signing key and append-only SHA-256 certificate chain. No personal student data is published in these digests."
+        actions={<Button variant="secondary" size="sm" icon={RefreshCw} loading={loading} onClick={load}>Refresh</Button>}
+      />
 
-        {loading ? (
-          <div className="mt-6 space-y-4"><Skeleton className="h-44" /><Skeleton className="h-64" /></div>
-        ) : (
-          <div className="mt-6 space-y-5">
+      {loading ? (
+        <div className="space-y-4"><Skeleton className="h-44" /><Skeleton className="h-64" /></div>
+      ) : (
+        <div className="space-y-5">
             {keyInfo && (
               <Card className="p-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
@@ -160,7 +150,6 @@ export default function Transparency() {
             </Card>
           </div>
         )}
-      </main>
-    </PublicLayout>
+    </div>
   );
 }

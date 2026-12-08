@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { UserPlus, Power, ShieldCheck, Trash2, AlertTriangle } from 'lucide-react';
+import { UserPlus, Power, ShieldCheck, Trash2, AlertTriangle, Sparkles } from 'lucide-react';
 import api from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useToast } from '../../lib/toast.jsx';
@@ -21,6 +21,8 @@ export default function Users() {
   const [error, setError] = useState('');
   const [confirmAction, setConfirmAction] = useState(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
+  const [impact, setImpact] = useState(null);
+  const [impactLoading, setImpactLoading] = useState(false);
 
   const load = () => api.get('/admin/users').then(setUsers).catch(() => setUsers([]));
   useEffect(() => { load(); }, []);
@@ -52,6 +54,16 @@ export default function Users() {
     }
   };
 
+  const openDelete = (user) => {
+    setConfirmAction({ type: 'delete', user });
+    setImpact(null);
+    setImpactLoading(true);
+    api.get(`/admin/users/${user.id}/deletion-impact`)
+      .then(setImpact)
+      .catch(() => setImpact(null))
+      .finally(() => setImpactLoading(false));
+  };
+
   const handleConfirm = async () => {
     if (!confirmAction || confirmBusy) return;
     const { type, user } = confirmAction;
@@ -61,10 +73,11 @@ export default function Users() {
         await api.patch(`/admin/users/${user.id}`, { isActive: false });
         toast.success(`${user.username} deactivated`);
       } else if (type === 'delete') {
-        await api.del(`/admin/users/${user.id}`);
-        toast.success(`${user.username} permanently deleted`);
+        const res = await api.del(`/admin/users/${user.id}`);
+        toast.success(res.message || `${user.username} permanently deleted`);
       }
       setConfirmAction(null);
+      setImpact(null);
       load();
     } catch (err) {
       toast.error(err.message);
@@ -122,7 +135,7 @@ export default function Users() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setConfirmAction({ type: 'delete', user })}
+                    onClick={() => openDelete(user)}
                     disabled={currentUser?.id === user.id}
                     title={currentUser?.id === user.id ? 'You cannot delete your own account' : `Delete ${user.username} permanently`}
                     aria-label={`Delete ${user.username} permanently`}
@@ -180,7 +193,7 @@ export default function Users() {
 
       <ConfirmModal
         open={Boolean(confirmAction)}
-        onClose={() => { if (!confirmBusy) setConfirmAction(null); }}
+        onClose={() => { if (!confirmBusy) { setConfirmAction(null); setImpact(null); } }}
         onConfirm={handleConfirm}
         loading={confirmBusy}
         dismissable={!confirmBusy}
@@ -194,7 +207,13 @@ export default function Users() {
             ? `${confirmAction?.user?.role || ''} · ${confirmAction?.user?.email || ''}`
             : 'Making this account inactive blocks future sign-ins until an admin reactivates it.'
         }
-        confirmLabel={confirmAction?.type === 'delete' ? 'Delete permanently' : 'Yes, deactivate'}
+        confirmLabel={
+          confirmAction?.type === 'delete'
+            ? impact?.activeIssuedCount
+              ? 'Delete & auto-revoke'
+              : 'Delete permanently'
+            : 'Yes, deactivate'
+        }
         variant="danger"
       >
         {confirmAction?.type === 'delete' ? (
@@ -205,9 +224,27 @@ export default function Users() {
                 This permanently removes <strong>{confirmAction?.user?.username}</strong> and any unissued profile or draft application data. This action cannot be undone.
               </p>
             </div>
-            <p className="text-[11.5px] text-ink-500">
-              Note: Accounts with issued certificates cannot be permanently deleted and should remain inactive to preserve verification records.
-            </p>
+            {impactLoading ? (
+              <p className="text-[11.5px] text-ink-500">Checking issued certificates…</p>
+            ) : impact?.activeIssuedCount > 0 ? (
+              <div className="flex items-start gap-2.5 rounded-xl border border-brand-500/30 bg-brand-500/10 p-3 text-[12px] text-ink-800">
+                <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-brand-500" />
+                <div>
+                  <p className="font-semibold text-ink-950">
+                    AI automation will revoke {impact.activeIssuedCount} active certificate{impact.activeIssuedCount === 1 ? '' : 's'}
+                  </p>
+                  <p className="mt-0.5 text-[11.5px] text-ink-600">
+                    {impact.activeDocumentNumbers.join(', ')} will be marked <strong>Revoked</strong> automatically rather than deleted, preserving the verification ledger.
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <p className="text-[11.5px] text-ink-500">
+                {impact?.preservedCount || impact?.alreadyRevokedCount
+                  ? 'Previously issued or revoked certificates remain preserved in the verification ledger.'
+                  : 'Any issued certificates held by an account are automatically revoked (never deleted) to preserve verification integrity.'}
+              </p>
+            )}
           </div>
         ) : (
           <div className="flex items-start gap-3 rounded-xl border border-amber-500/25 bg-amber-500/10 p-3 text-[12.5px] text-ink-800">

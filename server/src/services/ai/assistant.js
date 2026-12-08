@@ -163,7 +163,7 @@ const PLATFORM_FACTS = [
   'REGISTRATION & ACCOUNT: Students register at /register with a JPG/PNG passport photo (max 2 MB), verify OTP by email, track status at /register/status/:token, and sign in once approved by their department HOD. Signed-in users can edit their profile and photo at /profile.',
   'APPLYING FOR CERTIFICATES: Signed-in students apply at /student/new, upload required PDF/JPG/PNG files (max 4 MB per file, verified from file bytes), and submit. After HOD/Admin approval, signed PDFs are downloaded from /student/applications.',
   'AI CHECKS: Every submission gets an advisory 0-100 risk score using duplicate file/image hashing, OCR text cross-checking, and image forensics. HOD/Admin always makes the final decision.',
-  'PUBLIC VERIFICATION: Anyone (employers, students, visitors) can verify a certificate at /verify with no login by entering the document number, scanning its QR code, or uploading the PDF file. Verification recomputes the SHA-256 record digest, verifies the RSA-2048 digital signature, checks expiry/revocation, and validates the append-only hash chain shown at /transparency.',
+  'PUBLIC VERIFICATION: Anyone (employers, students, visitors) can verify a certificate at /verify with no login by entering the document number, scanning its QR code, or uploading the PDF file. Verification recomputes the SHA-256 record digest, verifies the RSA-2048 digital signature, checks expiry/revocation, and validates the append-only hash chain.',
   'STATUSES: Verification states are VALID, REVOKED (withdrawn by institution), EXPIRED, TAMPERED, BAD_SIGNATURE, or NOT_FOUND.'
 ].join('\n');
 

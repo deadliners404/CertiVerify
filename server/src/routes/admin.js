@@ -16,6 +16,7 @@ import { recordAudit, AUDIT } from '../services/audit.js';
 import { keyFingerprint } from '../services/crypto.js';
 import { generateDocumentPdf } from '../services/pdf.js';
 import { cloudAvailable, cloudDiagnostics } from '../services/ai/cloud.js';
+import { draftDeletionRevocation } from '../services/ai/revocation.js';
 import env from '../config/env.js';
 
 const router = express.Router();
@@ -132,6 +133,33 @@ router.patch('/users/:id', validateObjectId('id'), validate(patchUserSchema), as
   }
 });
 
+router.get('/users/:id/deletion-impact', validateObjectId('id'), async (req, res, next) => {
+  try {
+    const target = await User.findById(req.params.id);
+    if (!target) return res.status(404).json({ message: 'User not found.' });
+
+    const studentApps = await Application.find({ student: target._id }).select('_id');
+    const appIds = studentApps.map((a) => a._id);
+    const issuedDocs = appIds.length
+      ? await IssuedDocument.find({ application: { $in: appIds } }).select('documentNumber isValid')
+      : [];
+
+    const activeDocs = issuedDocs.filter((d) => d.isValid);
+    const issuedAppIds = new Set(issuedDocs.map((d) => String(d.application)));
+    const unissuedCount = appIds.filter((id) => !issuedAppIds.has(String(id))).length;
+
+    return res.json({
+      totalIssuedCount: issuedDocs.length,
+      activeIssuedCount: activeDocs.length,
+      alreadyRevokedCount: issuedDocs.length - activeDocs.length,
+      unissuedCount,
+      activeDocumentNumbers: activeDocs.map((d) => d.documentNumber).slice(0, 5)
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
 router.delete('/users/:id', validateObjectId('id'), async (req, res, next) => {
   try {
     if (String(req.params.id) === String(req.user._id)) {
@@ -141,7 +169,7 @@ router.delete('/users/:id', validateObjectId('id'), async (req, res, next) => {
     const target = await User.findById(req.params.id);
     if (!target) return res.status(404).json({ message: 'User not found.' });
 
-    // Simple safeguard against deleting the last active admin or a student with issued certificates.
+    // Simple safeguard against deleting the last active admin account.
     // Note: without database transactions, simultaneous concurrent requests are a known limitation.
     if (target.role === 'ADMIN' && target.isActive) {
       const otherAdmins = await User.countDocuments({
@@ -154,21 +182,68 @@ router.delete('/users/:id', validateObjectId('id'), async (req, res, next) => {
       }
     }
 
-    // Preserve users who have issued certificates so the verification ledger chain stays intact.
     const studentApps = await Application.find({ student: target._id }).select('_id');
     const appIds = studentApps.map((a) => a._id);
-    if (appIds.length > 0) {
-      const issuedCount = await IssuedDocument.countDocuments({ application: { $in: appIds } });
-      if (issuedCount > 0) {
-        return res.status(409).json({
-          message: `Cannot permanently delete a user with ${issuedCount} issued certificate(s). Keep the account deactivated to preserve certificate verification records.`
-        });
-      }
-    }
+    const issuedDocs = appIds.length
+      ? await IssuedDocument.find({ application: { $in: appIds } })
+      : [];
+
+    const issuedAppIds = new Set(issuedDocs.map((d) => String(d.application)));
+    const unissuedAppIds = appIds.filter((id) => !issuedAppIds.has(String(id)));
+    const activeDocs = issuedDocs.filter((d) => d.isValid);
+    const profileBeforeDelete = target.role === 'STUDENT' ? await StudentProfile.findOne({ user: target._id }) : null;
+
+    // Draft the revocation reason with AI automation before mutating any records so
+    // any active issued certificates are automatically revoked instead of deleted.
+    const automation = activeDocs.length > 0
+      ? await draftDeletionRevocation({
+          targetUser: target,
+          studentProfile: profileBeforeDelete,
+          actorUser: req.user,
+          activeDocs
+        })
+      : null;
 
     // Delete the User first so the account is immediately unusable before cleaning up related records.
     const deleted = await User.findByIdAndDelete(target._id);
     if (!deleted) return res.status(404).json({ message: 'User not found.' });
+
+    // Automatically revoke all active issued certificates while keeping IssuedDocument records
+    // and their parent Applications intact so the append-only verification hash chain stays valid.
+    if (activeDocs.length > 0 && automation) {
+      const revokedAt = new Date();
+      const revokedByName = `${req.user.username} (${req.user.role})`;
+      const activeIds = activeDocs.map((d) => d._id);
+      await IssuedDocument.updateMany(
+        { _id: { $in: activeIds } },
+        {
+          $set: {
+            isValid: false,
+            revokedAt,
+            revokedBy: req.user._id,
+            revokedByName,
+            revocationReason: automation.reason
+          }
+        }
+      );
+
+      for (const doc of activeDocs) {
+        await recordAudit({
+          req,
+          action: AUDIT.DOCUMENT_REVOKED,
+          targetType: 'IssuedDocument',
+          targetId: doc._id,
+          targetLabel: doc.documentNumber,
+          metadata: {
+            reason: automation.reason,
+            automated: true,
+            automationSource: automation.source,
+            deletedUser: target.username,
+            student: doc.snapshot?.student?.fullName || null
+          }
+        });
+      }
+    }
 
     const regRequests = await RegistrationRequest.find({
       $or: [{ userId: target._id }, { email: target.email }]
@@ -182,11 +257,16 @@ router.delete('/users/:id', validateObjectId('id'), async (req, res, next) => {
       await RegistrationRequest.deleteMany({ _id: { $in: regIds } });
     }
 
-    await Attachment.deleteMany({
-      $or: [{ uploadedBy: target._id }, ...(appIds.length ? [{ application: { $in: appIds } }] : [])]
-    });
-    if (appIds.length > 0) {
-      await Application.deleteMany({ _id: { $in: appIds } });
+    if (issuedAppIds.size === 0) {
+      await Attachment.deleteMany({
+        $or: [{ uploadedBy: target._id }, ...(unissuedAppIds.length ? [{ application: { $in: unissuedAppIds } }] : [])]
+      });
+    } else if (unissuedAppIds.length > 0) {
+      await Attachment.deleteMany({ application: { $in: unissuedAppIds } });
+    }
+
+    if (unissuedAppIds.length > 0) {
+      await Application.deleteMany({ _id: { $in: unissuedAppIds } });
     }
 
     await StudentProfile.deleteOne({ user: target._id });
@@ -200,11 +280,22 @@ router.delete('/users/:id', validateObjectId('id'), async (req, res, next) => {
       metadata: {
         role: target.role,
         department: target.department,
-        removedApplications: appIds.length
+        removedApplications: unissuedAppIds.length,
+        preservedIssuedCount: issuedDocs.length,
+        autoRevokedCount: activeDocs.length,
+        automationSource: automation?.source || null
       }
     });
 
-    return res.json({ message: 'User permanently deleted.', deletedId: String(target._id) });
+    return res.json({
+      message: automation ? automation.summary : 'User permanently deleted.',
+      deletedId: String(target._id),
+      autoRevokedCount: activeDocs.length,
+      preservedCount: issuedDocs.length,
+      revokedDocuments: activeDocs.map((d) => d.documentNumber),
+      revocationReason: automation?.reason || null,
+      automationSource: automation?.source || null
+    });
   } catch (err) {
     return next(err);
   }

@@ -5,8 +5,7 @@ import { useAuth, homeFor } from '../lib/auth.jsx';
 import { BrandMark, Button, ThemeToggle } from './ui.jsx';
 
 const PUBLIC_LINKS = [
-  { to: '/verify', label: 'Verify certificate' },
-  { to: '/transparency', label: 'Transparency log' }
+  { to: '/verify', label: 'Verify certificate' }
 ];
 
 export default function PublicLayout({ children, showAnchors = false }) {
@@ -148,7 +147,6 @@ export default function PublicLayout({ children, showAnchors = false }) {
           </div>
           <div className="flex flex-wrap items-center gap-5 text-[12.5px] font-medium text-ink-500">
             <Link to="/verify" className="transition-colors hover:text-ink-950">Verify document</Link>
-            <Link to="/transparency" className="transition-colors hover:text-ink-950">Transparency</Link>
             <Link to="/login" className="transition-colors hover:text-ink-950">Sign in</Link>
             <Link to="/register" className="transition-colors hover:text-ink-950">Student registration</Link>
           </div>

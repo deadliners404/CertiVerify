@@ -5,6 +5,9 @@ import StudentProfile from '../models/StudentProfile.js';
 import DocumentType from '../models/DocumentType.js';
 import Application from '../models/Application.js';
 import IssuedDocument from '../models/IssuedDocument.js';
+import Attachment from '../models/Attachment.js';
+import Otp from '../models/Otp.js';
+import RegistrationRequest from '../models/RegistrationRequest.js';
 import AuditLog from '../models/AuditLog.js';
 import { ACADEMIC_DEPARTMENTS, STAFF_DEPARTMENTS } from '../config/departments.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
@@ -123,6 +126,84 @@ router.patch('/users/:id', validateObjectId('id'), validate(patchUserSchema), as
     const user = await User.findByIdAndUpdate(req.params.id, patch, { new: true });
     await recordAudit({ req, action: AUDIT.USER_UPDATED, targetType: 'User', targetId: user._id, targetLabel: user.username, metadata: patch });
     return res.json({ user: user.toSafeJSON() });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.delete('/users/:id', validateObjectId('id'), async (req, res, next) => {
+  try {
+    if (String(req.params.id) === String(req.user._id)) {
+      return res.status(400).json({ message: 'You cannot delete your own admin account.' });
+    }
+
+    const target = await User.findById(req.params.id);
+    if (!target) return res.status(404).json({ message: 'User not found.' });
+
+    // Simple safeguard against deleting the last active admin or a student with issued certificates.
+    // Note: without database transactions, simultaneous concurrent requests are a known limitation.
+    if (target.role === 'ADMIN' && target.isActive) {
+      const otherAdmins = await User.countDocuments({
+        _id: { $ne: target._id },
+        role: 'ADMIN',
+        isActive: true
+      });
+      if (otherAdmins === 0) {
+        return res.status(400).json({ message: 'Cannot delete the last active admin account.' });
+      }
+    }
+
+    // Preserve users who have issued certificates so the verification ledger chain stays intact.
+    const studentApps = await Application.find({ student: target._id }).select('_id');
+    const appIds = studentApps.map((a) => a._id);
+    if (appIds.length > 0) {
+      const issuedCount = await IssuedDocument.countDocuments({ application: { $in: appIds } });
+      if (issuedCount > 0) {
+        return res.status(409).json({
+          message: `Cannot permanently delete a user with ${issuedCount} issued certificate(s). Keep the account deactivated to preserve certificate verification records.`
+        });
+      }
+    }
+
+    // Delete the User first so the account is immediately unusable before cleaning up related records.
+    const deleted = await User.findByIdAndDelete(target._id);
+    if (!deleted) return res.status(404).json({ message: 'User not found.' });
+
+    const regRequests = await RegistrationRequest.find({
+      $or: [{ userId: target._id }, { email: target.email }]
+    }).select('_id');
+    const regIds = regRequests.map((r) => r._id);
+
+    await Otp.deleteMany({
+      $or: [{ email: target.email }, ...(regIds.length ? [{ registrationId: { $in: regIds } }] : [])]
+    });
+    if (regIds.length > 0) {
+      await RegistrationRequest.deleteMany({ _id: { $in: regIds } });
+    }
+
+    await Attachment.deleteMany({
+      $or: [{ uploadedBy: target._id }, ...(appIds.length ? [{ application: { $in: appIds } }] : [])]
+    });
+    if (appIds.length > 0) {
+      await Application.deleteMany({ _id: { $in: appIds } });
+    }
+
+    await StudentProfile.deleteOne({ user: target._id });
+
+    await recordAudit({
+      req,
+      action: AUDIT.USER_DELETED,
+      targetType: 'User',
+      targetId: target._id,
+      targetLabel: target.username,
+      metadata: {
+        role: target.role,
+        department: target.department,
+        removedApplications: appIds.length
+      }
+    });
+
+    return res.json({ message: 'User permanently deleted.', deletedId: String(target._id) });
   } catch (err) {
     return next(err);
   }

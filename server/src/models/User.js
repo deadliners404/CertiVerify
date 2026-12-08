@@ -7,6 +7,10 @@ const userSchema = new mongoose.Schema({
   passwordHash: { type: String, required: true },
   role: { type: String, enum: ['STUDENT', 'HOD', 'ADMIN'], default: 'STUDENT', index: true },
   department: { type: String, default: 'Computer Engineering', index: true },
+  fullName: { type: String, trim: true, maxlength: 100, default: '' },
+  contactNo: { type: String, trim: true, maxlength: 20, default: '' },
+  photo: { type: Buffer, default: null, select: false },
+  photoType: { type: String, default: null },
   isActive: { type: Boolean, default: true },
   // Accounts created before this workflow existed default to ACTIVE.
   status: { type: String, enum: ['ACTIVE', 'PENDING_APPROVAL', 'REJECTED'], default: 'ACTIVE', index: true },
@@ -30,6 +34,9 @@ userSchema.methods.toSafeJSON = function () {
     email: this.email,
     role: this.role,
     department: this.department,
+    fullName: this.fullName || '',
+    contactNo: this.contactNo || '',
+    hasPhoto: Boolean(this.photoType),
     isActive: this.isActive,
     status: this.status
   };

@@ -1,15 +1,17 @@
 import { useEffect, useState } from 'react';
-import { UserPlus, Power, ShieldCheck } from 'lucide-react';
+import { UserPlus, Power, ShieldCheck, Trash2, AlertTriangle } from 'lucide-react';
 import api from '../../lib/api.js';
+import { useAuth } from '../../lib/auth.jsx';
 import { useToast } from '../../lib/toast.jsx';
 import { DEPARTMENTS, titleCase } from '../../lib/format.js';
-import { Button, Field, Input, Modal, PageHeader, SearchInput, Select, Skeleton, Table } from '../../components/ui.jsx';
+import { Button, ConfirmModal, Field, Input, Modal, PageHeader, SearchInput, Select, Skeleton, Table } from '../../components/ui.jsx';
 
 const STAFF_DEPARTMENTS = [...DEPARTMENTS, 'Administration'];
 
 const empty = { username: '', email: '', password: '', role: 'HOD', department: STAFF_DEPARTMENTS[0], fullName: '', enrollmentNo: '', yearOfStudy: 'First Year' };
 
 export default function Users() {
+  const { user: currentUser } = useAuth();
   const toast = useToast();
   const [users, setUsers] = useState(null);
   const [query, setQuery] = useState('');
@@ -17,6 +19,8 @@ export default function Users() {
   const [form, setForm] = useState(empty);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [confirmAction, setConfirmAction] = useState(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
 
   const load = () => api.get('/admin/users').then(setUsers).catch(() => setUsers([]));
   useEffect(() => { load(); }, []);
@@ -38,13 +42,34 @@ export default function Users() {
     }
   };
 
-  const toggle = async (user) => {
+  const activate = async (user) => {
     try {
-      await api.patch(`/admin/users/${user.id}`, { isActive: !user.isActive });
-      toast.success(`${user.username} ${user.isActive ? 'deactivated' : 'reactivated'}`);
+      await api.patch(`/admin/users/${user.id}`, { isActive: true });
+      toast.success(`${user.username} reactivated`);
       load();
     } catch (err) {
       toast.error(err.message);
+    }
+  };
+
+  const handleConfirm = async () => {
+    if (!confirmAction || confirmBusy) return;
+    const { type, user } = confirmAction;
+    setConfirmBusy(true);
+    try {
+      if (type === 'deactivate') {
+        await api.patch(`/admin/users/${user.id}`, { isActive: false });
+        toast.success(`${user.username} deactivated`);
+      } else if (type === 'delete') {
+        await api.del(`/admin/users/${user.id}`);
+        toast.success(`${user.username} permanently deleted`);
+      }
+      setConfirmAction(null);
+      load();
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setConfirmBusy(false);
     }
   };
 
@@ -84,12 +109,28 @@ export default function Users() {
                 </span>
               </td>
               <td className="px-4 py-3 text-right">
-                <button
-                  onClick={() => toggle(user)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-ink-200 px-2 py-1 text-[11.5px] font-semibold text-ink-600 hover:bg-brand-500/10 hover:text-ink-900"
-                >
-                  <Power className="h-3 w-3" /> {user.isActive ? 'Deactivate' : 'Activate'}
-                </button>
+                <div className="inline-flex items-center justify-end gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => (user.isActive ? setConfirmAction({ type: 'deactivate', user }) : activate(user))}
+                    disabled={user.isActive && currentUser?.id === user.id}
+                    title={user.isActive && currentUser?.id === user.id ? 'You cannot deactivate your own account' : undefined}
+                    aria-label={`${user.isActive ? 'Deactivate' : 'Activate'} ${user.username}`}
+                    className="inline-flex items-center gap-1 rounded-lg border border-ink-200 px-2 py-1 text-[11.5px] font-semibold text-ink-600 transition-colors hover:bg-brand-500/10 hover:text-ink-900 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <Power className="h-3 w-3" /> {user.isActive ? 'Deactivate' : 'Activate'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmAction({ type: 'delete', user })}
+                    disabled={currentUser?.id === user.id}
+                    title={currentUser?.id === user.id ? 'You cannot delete your own account' : `Delete ${user.username} permanently`}
+                    aria-label={`Delete ${user.username} permanently`}
+                    className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/5 px-2 py-1 text-[11.5px] font-semibold text-rose-700 transition-colors hover:bg-rose-500/15 disabled:cursor-not-allowed disabled:opacity-40 dark:text-rose-300"
+                  >
+                    <Trash2 className="h-3 w-3" /> Delete
+                  </button>
+                </div>
               </td>
             </tr>
           ))}
@@ -136,6 +177,47 @@ export default function Users() {
           </Field>
         </form>
       </Modal>
+
+      <ConfirmModal
+        open={Boolean(confirmAction)}
+        onClose={() => { if (!confirmBusy) setConfirmAction(null); }}
+        onConfirm={handleConfirm}
+        loading={confirmBusy}
+        dismissable={!confirmBusy}
+        title={
+          confirmAction?.type === 'delete'
+            ? `Delete ${confirmAction?.user?.username || 'user'} permanently?`
+            : `Deactivate ${confirmAction?.user?.username || 'user'}?`
+        }
+        description={
+          confirmAction?.type === 'delete'
+            ? `${confirmAction?.user?.role || ''} · ${confirmAction?.user?.email || ''}`
+            : 'Making this account inactive blocks future sign-ins until an admin reactivates it.'
+        }
+        confirmLabel={confirmAction?.type === 'delete' ? 'Delete permanently' : 'Yes, deactivate'}
+        variant="danger"
+      >
+        {confirmAction?.type === 'delete' ? (
+          <div className="space-y-3 text-[12.5px] text-ink-700">
+            <div className="flex items-start gap-3 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-rose-800 dark:text-rose-200">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-500" />
+              <p>
+                This permanently removes <strong>{confirmAction?.user?.username}</strong> and any unissued profile or draft application data. This action cannot be undone.
+              </p>
+            </div>
+            <p className="text-[11.5px] text-ink-500">
+              Note: Accounts with issued certificates cannot be permanently deleted and should remain inactive to preserve verification records.
+            </p>
+          </div>
+        ) : (
+          <div className="flex items-start gap-3 rounded-xl border border-amber-500/25 bg-amber-500/10 p-3 text-[12.5px] text-ink-800">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
+            <p>
+              <strong>{confirmAction?.user?.username}</strong> will be marked as <strong>Inactive</strong> and logged in the audit trail. You can reactivate them later or delete the account permanently.
+            </p>
+          </div>
+        )}
+      </ConfirmModal>
     </div>
   );
 }

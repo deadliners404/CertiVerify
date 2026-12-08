@@ -7,12 +7,16 @@ export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [photoVersion, setPhotoVersion] = useState(() => Date.now());
+
+  const bumpPhoto = useCallback(() => setPhotoVersion(Date.now()), []);
 
   const refresh = useCallback(async () => {
     try {
       const data = await api.get('/auth/me');
       setUser(data.user);
       setProfile(data.profile);
+      setPhotoVersion(Date.now());
       return data.user;
     } catch {
       setUser(null);
@@ -40,9 +44,11 @@ export const AuthProvider = ({ children }) => {
     setProfile(null);
   };
 
+  const photoUrl = user?.hasPhoto ? `/api/auth/profile/photo?v=${photoVersion}` : null;
+
   const value = useMemo(
-    () => ({ user, profile, loading, login, logout, refresh, setProfile }),
-    [user, profile, loading, refresh]
+    () => ({ user, profile, photoUrl, loading, login, logout, refresh, bumpPhoto, setUser, setProfile }),
+    [user, profile, photoUrl, loading, login, logout, refresh, bumpPhoto]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

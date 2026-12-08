@@ -5,12 +5,13 @@ import { buildCsv } from '../../lib/csv.js';
 import { formatDate } from '../../lib/format.js';
 import { Button, EmptyState, PageHeader, Select, Skeleton, Table } from '../../components/ui.jsx';
 
-const ACTIONS = ['', 'LOGIN_SUCCEEDED', 'LOGIN_FAILED', 'APPLICATION_SUBMITTED', 'APPLICATION_APPROVED', 'APPLICATION_REJECTED', 'DOCUMENT_REVOKED', 'USER_CREATED', 'DOCUMENT_TYPE_CREATED'];
+const ACTIONS = ['', 'LOGIN_SUCCEEDED', 'LOGIN_FAILED', 'APPLICATION_SUBMITTED', 'APPLICATION_APPROVED', 'APPLICATION_REJECTED', 'DOCUMENT_REVOKED', 'USER_CREATED', 'USER_DELETED', 'PROFILE_UPDATED', 'DOCUMENT_TYPE_CREATED'];
 
 const TONE = {
   APPLICATION_APPROVED: 'text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 border-emerald-500/30',
   APPLICATION_REJECTED: 'text-rose-700 dark:text-rose-300 bg-rose-500/10 border-rose-500/30',
   DOCUMENT_REVOKED: 'text-rose-700 dark:text-rose-300 bg-rose-500/10 border-rose-500/30',
+  USER_DELETED: 'text-rose-700 dark:text-rose-300 bg-rose-500/10 border-rose-500/30',
   LOGIN_FAILED: 'text-amber-700 dark:text-amber-300 bg-amber-500/10 border-amber-500/30',
   APPLICATION_SUBMITTED: 'text-brand-600 dark:text-brand-300 bg-brand-500/10 border-brand-500/30'
 };

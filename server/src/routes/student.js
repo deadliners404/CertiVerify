@@ -85,7 +85,8 @@ router.get('/applications', async (req, res, next) => {
   try {
     const items = await Application.find({ student: req.user._id })
       .sort({ createdAt: -1 })
-      .select('-ai.ocr -ai.cloud');
+      .select('-ai.ocr -ai.cloud')
+      .lean();
     res.json(items);
   } catch (err) {
     next(err);

@@ -348,7 +348,7 @@ const documentTypeSchema = z.object({
 
 router.get('/document-types', async (req, res, next) => {
   try {
-    res.json(await DocumentType.find().sort({ order: 1, name: 1 }));
+    res.json(await DocumentType.find().sort({ order: 1, name: 1 }).lean());
   } catch (err) {
     next(err);
   }
@@ -480,10 +480,16 @@ router.get('/audit', async (req, res, next) => {
 // ---------------- analytics ----------------
 router.get('/analytics', async (req, res, next) => {
   try {
-    const [users, applications, documents] = await Promise.all([
-      User.find().select('role department isActive'),
-      Application.find().select('status documentTypeCode documentTypeName profileSnapshot submittedAt decidedAt createdAt ai.level'),
-      IssuedDocument.find().select('isValid documentTypeCode issueDate')
+    const range = ['7d', '30d', '90d', '1y'].includes(req.query.range) ? req.query.range : '30d';
+    const daysMap = { '7d': 7, '30d': 30, '90d': 90, '1y': 365 };
+    const rangeDays = daysMap[range];
+    const rangeStart = new Date(Date.now() - rangeDays * 86400000);
+
+    const [users, applications, documents, recentActivity] = await Promise.all([
+      User.find().select('role department isActive').lean(),
+      Application.find().select('status documentTypeCode documentTypeName profileSnapshot submittedAt decidedAt createdAt ai.level').lean(),
+      IssuedDocument.find().select('isValid documentTypeCode issueDate').lean(),
+      AuditLog.find().sort({ createdAt: -1 }).limit(5).select('action actorLabel targetLabel createdAt').lean()
     ]);
 
     const byStatus = applications.reduce((acc, a) => {
@@ -550,9 +556,24 @@ router.get('/analytics', async (req, res, next) => {
     }
 
     const monthlyTrend = Object.values(monthlyMap).sort((a, b) => a.month.localeCompare(b.month));
+
+    // Build time-range series for the Application Trends area chart
+    const trendBuckets = {};
+    for (const a of applications) {
+      const dt = a.submittedAt || a.createdAt;
+      const d = dt ? new Date(dt) : null;
+      if (!d || Number.isNaN(d.getTime()) || d < rangeStart) continue;
+      const key = range === '1y' ? d.toISOString().slice(0, 7) : d.toISOString().slice(0, 10);
+      trendBuckets[key] = (trendBuckets[key] || 0) + 1;
+    }
+    const applicationTrend = Object.entries(trendBuckets)
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([label, count]) => ({ label, count }));
+
     const cloudDiag = cloudDiagnostics();
 
     res.json({
+      range,
       totals: {
         users: users.length,
         students: users.filter((u) => u.role === 'STUDENT').length,
@@ -572,6 +593,8 @@ router.get('/analytics', async (req, res, next) => {
       byRisk,
       monthly,
       monthlyTrend,
+      applicationTrend,
+      recentActivity,
       cloudAi: {
         enabled: env.ai.cloudEnabled,
         configured: cloudAvailable(),

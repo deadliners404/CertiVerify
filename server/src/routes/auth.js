@@ -219,7 +219,10 @@ router.get('/register/status/:token', async (req, res, next) => {
   }
 });
 
-router.get('/departments', (req, res) => res.json(ACADEMIC_DEPARTMENTS));
+router.get('/departments', (req, res) => {
+  res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=86400');
+  res.json(ACADEMIC_DEPARTMENTS);
+});
 
 // ---------------------------------------------------------------------- login
 const loginSchema = z.object({ identifier: z.string().min(3), password: z.string().min(1) });
@@ -281,12 +284,15 @@ router.post('/login', validate(loginSchema), async (req, res, next) => {
     user.failedAttempts = 0;
     user.lockedUntil = null;
     user.lastLoginAt = new Date();
-    await user.save();
 
-    await recordAudit({ req: { ...req, user }, action: AUDIT.LOGIN_SUCCEEDED, targetType: 'User', targetId: user._id, targetLabel: user.username });
+    const [, payload] = await Promise.all([
+      user.save(),
+      loadProfilePayload(user),
+      recordAudit({ req: { ...req, user }, action: AUDIT.LOGIN_SUCCEEDED, targetType: 'User', targetId: user._id, targetLabel: user.username })
+    ]);
 
     setSessionCookie(res, signToken(user));
-    return res.json({ user: user.toSafeJSON() });
+    return res.json(payload);
   } catch (err) {
     return next(err);
   }
@@ -298,7 +304,7 @@ router.post('/logout', (req, res) => {
 });
 
 const loadProfilePayload = async (user) => {
-  const profile = user.role === 'STUDENT' ? await StudentProfile.findOne({ user: user._id }) : null;
+  const profile = user.role === 'STUDENT' ? await StudentProfile.findOne({ user: user._id }).lean() : null;
   const safeUser = user.toSafeJSON();
   return {
     user: {

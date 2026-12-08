@@ -346,3 +346,124 @@ export function DepartmentChart({ rows = [], emptyText = 'No department records 
     </div>
   );
 }
+
+/**
+ * Compact decorative sparkline for KPI cards.
+ */
+export function Sparkline({ points = [2, 4, 3, 6, 5, 8], color = '#10b981' }) {
+  const max = Math.max(1, ...points);
+  const w = 72;
+  const h = 28;
+  const step = points.length > 1 ? w / (points.length - 1) : w;
+  const coords = points.map((v, i) => `${i * step},${h - 3 - ((v / max) * (h - 6))}`).join(' ');
+  const area = `0,${h} ${coords} ${w},${h}`;
+  const gradId = useId();
+
+  return (
+    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden="true" className="shrink-0 overflow-visible">
+      <defs>
+        <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={color} stopOpacity="0.35" />
+          <stop offset="100%" stopColor={color} stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <polygon points={area} fill={`url(#${gradId})`} />
+      <polyline fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" points={coords} />
+    </svg>
+  );
+}
+
+/**
+ * Smooth SVG area-line chart for Application Trends over time.
+ */
+export function AreaLineChart({ data = [], title = 'Application trends', emptyText = 'No applications in this period.' }) {
+  const titleId = useId();
+  const gradId = useId();
+  const [hovered, setHovered] = useState(null);
+
+  if (!data.length) {
+    return <p className="py-12 text-center text-[12.5px] text-ink-500">{emptyText}</p>;
+  }
+
+  const width = 540;
+  const height = 210;
+  const pad = { top: 20, right: 16, bottom: 28, left: 34 };
+  const plotW = width - pad.left - pad.right;
+  const plotH = height - pad.top - pad.bottom;
+
+  const rawMax = Math.max(1, ...data.map((d) => d.count));
+  const step = Math.max(1, Math.ceil(rawMax / 4));
+  const maxY = step * 4;
+  const xStep = data.length > 1 ? plotW / (data.length - 1) : 0;
+
+  const coords = data.map((d, i) => ({
+    ...d,
+    x: data.length === 1 ? pad.left + plotW / 2 : pad.left + i * xStep,
+    y: pad.top + plotH - (d.count / maxY) * plotH
+  }));
+
+  const linePoints = coords.map((p) => `${p.x},${p.y}`).join(' ');
+  const areaPoints = `${coords[0].x},${pad.top + plotH} ${linePoints} ${coords[coords.length - 1].x},${pad.top + plotH}`;
+  const active = hovered !== null ? coords[hovered] : coords[coords.length - 1];
+
+  return (
+    <figure className="space-y-2.5">
+      {active && (
+        <div className="flex justify-end">
+          <span className="rounded-lg border border-brand-500/25 bg-brand-500/10 px-2.5 py-1 font-mono text-[11px] font-semibold text-brand-700 dark:text-brand-300">
+            {active.label}: {active.count} {active.count === 1 ? 'application' : 'applications'}
+          </span>
+        </div>
+      )}
+      <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-labelledby={titleId} className="w-full overflow-visible">
+        <title id={titleId}>{`${title}: ${data.map((d) => `${d.label} ${d.count}`).join(', ')}`}</title>
+        <defs>
+          <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#10b981" stopOpacity="0.32" />
+            <stop offset="100%" stopColor="#10b981" stopOpacity="0.01" />
+          </linearGradient>
+        </defs>
+
+        {[0, 0.25, 0.5, 0.75, 1].map((t) => {
+          const val = Math.round(maxY * t);
+          const y = pad.top + plotH - (val / maxY) * plotH;
+          return (
+            <g key={t}>
+              <line x1={pad.left} x2={width - pad.right} y1={y} y2={y} className="stroke-ink-200/70" strokeDasharray={t === 0 ? undefined : '3 3'} strokeWidth="1" />
+              <text x={pad.left - 7} y={y + 3.5} textAnchor="end" className="fill-ink-400 font-mono text-[10px]">{val}</text>
+            </g>
+          );
+        })}
+
+        {coords.length > 1 && <polygon points={areaPoints} fill={`url(#${gradId})`} />}
+        {coords.length > 1 && (
+          <polyline fill="none" stroke="#10b981" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" points={linePoints} />
+        )}
+
+        {coords.map((p, i) => {
+          const showLabel = coords.length <= 7 || i === 0 || i === coords.length - 1 || i % Math.ceil(coords.length / 5) === 0;
+          const isHot = hovered === i;
+          return (
+            <g
+              key={p.label}
+              tabIndex={0}
+              aria-label={`${p.label}: ${p.count} applications`}
+              onMouseEnter={() => setHovered(i)}
+              onMouseLeave={() => setHovered(null)}
+              onFocus={() => setHovered(i)}
+              onBlur={() => setHovered(null)}
+              className="cursor-pointer focus:outline-none"
+            >
+              <circle cx={p.x} cy={p.y} r={isHot ? 5.5 : 3.5} fill="#10b981" className="stroke-surface transition-all" strokeWidth="2" />
+              {showLabel && (
+                <text x={p.x} y={height - 8} textAnchor="middle" className={`text-[10px] ${isHot ? 'fill-ink-950 font-semibold' : 'fill-ink-500'}`}>
+                  {p.label.slice(5) || p.label}
+                </text>
+              )}
+            </g>
+          );
+        })}
+      </svg>
+    </figure>
+  );
+}

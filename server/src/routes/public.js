@@ -30,7 +30,8 @@ const router = express.Router();
 
 router.get('/document-types', async (req, res, next) => {
   try {
-    const types = await DocumentType.find({ isActive: true }).sort({ order: 1, name: 1 });
+    const types = await DocumentType.find({ isActive: true }).sort({ order: 1, name: 1 }).lean();
+    res.setHeader('Cache-Control', 'public, max-age=10, s-maxage=30, stale-while-revalidate=60');
     res.json(types);
   } catch (err) {
     next(err);
@@ -44,6 +45,7 @@ router.get('/stats', async (req, res, next) => {
       Application.countDocuments({ status: 'PENDING' }),
       DocumentType.countDocuments({ isActive: true })
     ]);
+    res.setHeader('Cache-Control', 'public, max-age=10, s-maxage=20, stale-while-revalidate=60');
     res.json({ issued, pending, types });
   } catch (err) {
     next(err);
@@ -99,6 +101,7 @@ router.post('/verify-file', withUpload(uploadFile, MAX_VERIFY_MB), async (req, r
 // Anyone can fetch the public key and check a signature without this server.
 router.get('/public-key', (req, res) => {
   const { publicKey } = getSigningKeys();
+  res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=3600');
   res.json({
     algorithm: 'RSA-SHA256',
     fingerprint: keyFingerprint(),

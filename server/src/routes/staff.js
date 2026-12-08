@@ -34,7 +34,8 @@ router.get('/queue', async (req, res, next) => {
     const items = await Application.find({ ...departmentScope(req.user), status })
       .sort({ submittedAt: 1 })
       .select('applicationNo documentTypeName documentTypeCode profileSnapshot status submittedAt ai.score ai.level')
-      .limit(200);
+      .limit(200)
+      .lean();
     res.json(items);
   } catch (err) {
     next(err);
@@ -51,10 +52,10 @@ router.get('/applications/:id', async (req, res, next) => {
     }
 
     const [documentType, attachments, issued, profile] = await Promise.all([
-      DocumentType.findById(application.documentType),
-      Attachment.find({ application: application._id }).select('-data'),
-      IssuedDocument.findOne({ application: application._id }),
-      StudentProfile.findOne({ user: application.student })
+      DocumentType.findById(application.documentType).lean(),
+      Attachment.find({ application: application._id }).select('-data').lean(),
+      IssuedDocument.findOne({ application: application._id }).lean(),
+      StudentProfile.findOne({ user: application.student }).lean()
     ]);
 
     return res.json({ application, documentType, attachments, issued, profile });
@@ -292,7 +293,8 @@ router.get('/documents', async (req, res, next) => {
     const documents = await IssuedDocument.find(filter)
       .sort({ issueDate: -1 })
       .limit(200)
-      .populate({ path: 'application', select: 'applicationNo profileSnapshot student' });
+      .populate({ path: 'application', select: 'applicationNo profileSnapshot student' })
+      .lean();
 
     res.json(documents);
   } catch (err) {
@@ -373,7 +375,8 @@ router.get('/students', async (req, res, next) => {
   try {
     const students = await StudentProfile.find(departmentScope(req.user, 'department'))
       .populate('user', 'username email isActive role')
-      .sort({ enrollmentNo: 1 });
+      .sort({ enrollmentNo: 1 })
+      .lean();
     res.json(students);
   } catch (err) {
     next(err);
@@ -398,7 +401,8 @@ router.get('/registrations', async (req, res, next) => {
     const [items, pending] = await Promise.all([
       RegistrationRequest.find({ status, ...scope })
         .sort({ submittedAt: 1, createdAt: 1 })
-        .select('-passwordHash -photo'),
+        .select('-passwordHash -photo')
+        .lean(),
       RegistrationRequest.countDocuments({ status: 'PENDING_APPROVAL', ...scope })
     ]);
 

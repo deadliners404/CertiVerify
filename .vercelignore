@@ -10,3 +10,7 @@ server/keys/
 *.key
 .git/
 .vercel/
+server/src/scripts/
+DIPLOMA_PROJECT_GUIDE.md
+AGENTS.md
+GEMINI.md

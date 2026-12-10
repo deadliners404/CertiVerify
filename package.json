@@ -19,8 +19,5 @@
   },
   "engines": {
     "node": ">=20"
-  },
-  "dependencies": {
-    "pdf-to-img": "^7.0.2"
   }
 }

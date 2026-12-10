@@ -11,7 +11,7 @@ let initialized = false;
 
 const getApp = async () => {
   if (!app) {
-    if (!env.jwtSecret) {
+    if (!env.jwtSecret && !env.isProd) {
       const { randomBytes } = await import('node:crypto');
       env.jwtSecret = randomBytes(32).toString('hex');
     }
@@ -66,6 +66,11 @@ export default async function handler(req, res) {
   if (!env.mongoUri && !isHealth) {
     return res.status(503).json({
       message: 'MONGODB_URI is not configured in Vercel environment variables yet.'
+    });
+  }
+  if (env.isProd && !env.jwtSecret && !isHealth) {
+    return res.status(503).json({
+      message: 'JWT_SECRET is not configured in Vercel environment variables yet.'
     });
   }
 

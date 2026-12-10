@@ -1,15 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
-  ShieldCheck, ShieldAlert, ShieldX, Search, Copy, Check, Calendar,
-  Fingerprint, Lock, FileText, Clock, User, Building2, ScanLine, QrCode, Camera,
+  ShieldCheck, ShieldAlert, ShieldX, Search, Check, Calendar,
+  Fingerprint, Lock, FileText, Clock, User, Building2, ScanLine, QrCode,
   Upload, FileCheck2, FileX2, Loader2, MinusCircle
 } from 'lucide-react';
 import api from '../../services/api.js';
 import { formatDate } from '../../utils/format.js';
 import PublicLayout from '../../layouts/PublicLayout.jsx';
-import { Button, Card, Input, Modal, Skeleton, StatusPill } from '../../components/ui/index.js';
+import { Button, Card, CopyButton, Input, Skeleton, StatusPill } from '../../components/ui/index.js';
 import VerifyExplanation from '../../components/ai/VerifyExplanation.jsx';
+import QrScannerModal from '../../components/verify/QrScannerModal.jsx';
 
 const STATE = {
   VALID: { icon: ShieldCheck, label: 'Authentic certificate', tint: 'from-emerald-500/15 to-teal-500/5', text: 'text-emerald-700 dark:text-emerald-300', ring: 'border-emerald-500/30' },
@@ -18,132 +19,6 @@ const STATE = {
   BAD_SIGNATURE: { icon: ShieldAlert, label: 'Signature invalid', tint: 'from-rose-500/15 to-pink-500/5', text: 'text-rose-700 dark:text-rose-300', ring: 'border-rose-500/30' },
   EXPIRED: { icon: Clock, label: 'Past validity date', tint: 'from-amber-500/15 to-orange-500/5', text: 'text-amber-700 dark:text-amber-300', ring: 'border-amber-500/30' },
   NOT_FOUND: { icon: ShieldAlert, label: 'No match found', tint: 'from-ink-200/40 to-transparent', text: 'text-ink-800', ring: 'border-ink-200' }
-};
-
-const CopyButton = ({ value, label = 'Copy' }) => {
-  const [copied, setCopied] = useState(false);
-  return (
-    <button
-      type="button"
-      onClick={() => {
-        navigator.clipboard.writeText(value);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1600);
-      }}
-      className="rounded-lg p-1.5 text-ink-500 transition-colors hover:bg-brand-500/10 hover:text-ink-900"
-      aria-label={label}
-      title={label}
-    >
-      {copied ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
-    </button>
-  );
-};
-
-const extractIdentifier = (raw) => {
-  const value = String(raw || '').trim();
-  const match = value.match(/\/verify\/([^/?#]+)/i);
-  return match ? decodeURIComponent(match[1]) : value;
-};
-
-const QrScannerModal = ({ open, onClose, onDetected }) => {
-  const videoRef = useRef(null);
-  const [scanError, setScanError] = useState('');
-  const [cameraActive, setCameraActive] = useState(false);
-  const supported = typeof window !== 'undefined' && 'BarcodeDetector' in window;
-
-  useEffect(() => {
-    if (!open || !supported) return undefined;
-    let stream = null;
-    let timer = null;
-    let cancelled = false;
-
-    const startCamera = async () => {
-      try {
-        setScanError('');
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-        if (cancelled) {
-          stream.getTracks().forEach((t) => t.stop());
-          return;
-        }
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          await videoRef.current.play();
-          setCameraActive(true);
-        }
-        const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
-        timer = setInterval(async () => {
-          if (!videoRef.current || videoRef.current.readyState < 2) return;
-          try {
-            const codes = await detector.detect(videoRef.current);
-            if (codes.length && codes[0].rawValue) {
-              onDetected(extractIdentifier(codes[0].rawValue));
-            }
-          } catch {
-            /* ignore single-frame errors */
-          }
-        }, 350);
-      } catch {
-        setScanError('Camera access was blocked or unavailable. Upload a QR image below instead.');
-      }
-    };
-
-    startCamera();
-
-    return () => {
-      cancelled = true;
-      setCameraActive(false);
-      if (timer) clearInterval(timer);
-      if (stream) stream.getTracks().forEach((t) => t.stop());
-    };
-  }, [open, supported, onDetected]);
-
-  const scanImage = async (file) => {
-    if (!file) return;
-    if (!supported) {
-      setScanError('This browser does not support built-in QR detection. Use Chrome or Edge, or type the document number.');
-      return;
-    }
-    setScanError('');
-    try {
-      const bitmap = await createImageBitmap(file);
-      const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
-      const codes = await detector.detect(bitmap);
-      bitmap.close?.();
-      if (!codes.length || !codes[0].rawValue) {
-        setScanError('No QR code found in that image.');
-        return;
-      }
-      onDetected(extractIdentifier(codes[0].rawValue));
-    } catch {
-      setScanError('Could not read a QR code from that image.');
-    }
-  };
-
-  return (
-    <Modal open={open} onClose={onClose} title="Scan certificate QR code" description="Point your camera at the QR code on the certificate or upload an image.">
-      {!supported ? (
-        <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-[12.5px] text-amber-700 dark:text-amber-300">
-          Built-in QR scanning requires a Chromium-based browser (Chrome, Edge, Android Chrome). Enter the document number manually or upload the PDF instead.
-        </p>
-      ) : (
-        <div className="space-y-3">
-          <div className="relative overflow-hidden rounded-xl border border-ink-200 bg-ink-950">
-            <video ref={videoRef} playsInline muted className="h-56 w-full object-cover" />
-            {!cameraActive && !scanError && (
-              <div className="absolute inset-0 flex items-center justify-center gap-2 text-[12px] text-white/80">
-                <Camera className="h-4 w-4" /> Starting camera…
-              </div>
-            )}
-          </div>
-          {scanError && <p className="text-[12px] text-rose-600 dark:text-rose-300">{scanError}</p>}
-          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-ink-200 bg-surface-2 px-3 py-2 text-[12px] font-semibold text-ink-800 hover:border-brand-400/50">
-            <Upload className="h-3.5 w-3.5" /> Or upload QR image
-            <input type="file" accept="image/*" className="hidden" onChange={(e) => { scanImage(e.target.files?.[0]); e.target.value = ''; }} />
-          </label>
-        </div>
-      )}
-    </Modal>
-  );
 };
 
 const safeDecode = (value) => {

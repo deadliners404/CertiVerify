@@ -4,10 +4,10 @@ import {
   ArrowLeft, Download, FileText, Clock, CheckCircle2, XCircle, AlertTriangle,
   ExternalLink, Ban, Eye, RefreshCw, CopyPlus
 } from 'lucide-react';
-import api, { downloadPdf } from '../../lib/api.js';
-import { useToast } from '../../lib/toast.jsx';
-import { formatBytes, formatDate, titleCase } from '../../lib/format.js';
-import { Button, Card, Modal, Skeleton, StatusPill, AttachmentModal, PdfModal } from '../../components/ui.jsx';
+import api, { downloadPdf } from '../../services/api.js';
+import { useToast } from '../../hooks/useToast.js';
+import { formatBytes, formatDate, titleCase } from '../../utils/format.js';
+import { Button, Card, Modal, Skeleton, StatusPill, AttachmentModal, PdfModal } from '../../components/ui/index.js';
 
 const TIMELINE_ICON = { DRAFT: FileText, PENDING: Clock, APPROVED: CheckCircle2, REJECTED: XCircle, CANCELLED: Ban };
 

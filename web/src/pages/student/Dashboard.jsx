@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { FilePlus2, Files, CheckCircle2, Clock, ArrowRight, FileBadge } from 'lucide-react';
-import api from '../../lib/api.js';
-import { useAuth } from '../../lib/auth.jsx';
-import { formatDate, relativeTime } from '../../lib/format.js';
-import { Button, Card, EmptyState, PageHeader, Skeleton, StatCard, StatusPill, UserAvatar } from '../../components/ui.jsx';
+import api from '../../services/api.js';
+import { useAuth } from '../../hooks/useAuth.js';
+import { formatDate, relativeTime } from '../../utils/format.js';
+import { Button, Card, EmptyState, PageHeader, Skeleton, StatCard, StatusPill, UserAvatar } from '../../components/ui/index.js';
 
 export default function Dashboard() {
   const { user, profile, photoUrl } = useAuth();

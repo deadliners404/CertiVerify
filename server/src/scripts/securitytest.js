@@ -15,7 +15,7 @@ import Application from '../models/Application.js';
 import DocumentType from '../models/DocumentType.js';
 import IssuedDocument from '../models/IssuedDocument.js';
 import AuditLog from '../models/AuditLog.js';
-import { sanitizeCsvCell, buildCsv } from '../../../web/src/lib/csv.js';
+import { sanitizeCsvCell, buildCsv } from '../../../web/src/utils/csv.js';
 
 const results = [];
 const check = (name, ok, detail = '') => {
@@ -288,6 +288,24 @@ const run = async () => {
       delPhotoRes.status === 200 &&
       delPhotoRes.body?.user?.hasPhoto === false &&
       missingPhotoAfterDel.status === 404
+  );
+
+  // ML learning endpoint RBAC checks
+  const unauthMlStatus = await call('/api/ai/ml/status');
+  const studentMlStatus = await studentLogin.api('/api/ai/ml/status');
+  const hodMlStatus = await hodLogin.api('/api/ai/ml/status');
+  const hodMlRetrain = await hodLogin.api('/api/ai/ml/retrain', { method: 'POST' });
+  const badMlFeedback = await hodLogin.api('/api/ai/ml/feedback', {
+    method: 'POST',
+    body: { applicationId: 'not-an-id', label: 1 }
+  });
+  check(
+    'ML learning endpoints enforce role-based access and validate feedback ObjectIds',
+    unauthMlStatus.status === 401 &&
+      studentMlStatus.status === 403 &&
+      hodMlStatus.status === 200 &&
+      hodMlRetrain.status === 403 &&
+      badMlFeedback.status === 400
   );
 
   server.close();

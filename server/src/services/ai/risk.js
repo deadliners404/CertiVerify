@@ -1,15 +1,16 @@
 import Attachment from '../../models/Attachment.js';
 import Application from '../../models/Application.js';
-import { computePhash, hammingDistance, classifyMatch, STRONG_DISTANCE, ADVISORY_DISTANCE } from './phash.js';
+import { computePhash, hammingDistance, classifyMatch, ADVISORY_DISTANCE } from './phash.js';
 import { analyzeTamper } from './tamper.js';
 import { runOcr, extractAndMatch } from './ocr.js';
 import { analyzeWithCloud } from './cloud.js';
+import { analyzeFileWithPython } from './pythonClient.js';
 
 const WEIGHTS = {
   duplicate: 30,
   ocrMismatch: 25,
   tamper: 20,
-  integrity: 25,
+  mlSignal: 20,
   anomaly: 10
 };
 
@@ -67,47 +68,10 @@ export const analyzeApplication = async (application) => {
   const attachments = await Attachment.find({ application: application._id }).select('+data');
   const reasons = [];
 
-  let duplicates = { checked: attachments.length, found: [], crossStudent: [] };
+  const duplicates = { checked: attachments.length, found: [], crossStudent: [] };
   let ocr = { available: false, reason: 'No attachment to read.' };
   let tamper = { available: false, score: 0, cues: [] };
 
-  // --- duplicate document detection -------------------------------------
-  for (const attachment of attachments) {
-    let phash = attachment.phash;
-    if (!phash && attachment.contentType.startsWith('image/')) {
-      phash = await computePhash(attachment.data);
-      if (phash) {
-        attachment.phash = phash;
-        await attachment.save();
-      }
-    }
-    const matches = await findDuplicates(application, attachment, phash);
-    for (const match of matches) {
-      if (!match.sameStudent) duplicates.crossStudent.push(match);
-      else duplicates.found.push(match);
-    }
-  }
-
-  const strongCross = duplicates.crossStudent.filter((m) => m.type === 'IDENTICAL_FILE' || m.type === 'SAME_DOCUMENT');
-  const advisoryCross = duplicates.crossStudent.filter((m) => m.type === 'VISUALLY_SIMILAR');
-
-  if (strongCross.length > 0) {
-    reasons.push({
-      code: 'DUPLICATE_DOCUMENT',
-      label: 'A supporting document also appears on another student\'s application',
-      weight: WEIGHTS.duplicate,
-      detail: `${strongCross.length} match(es), closest distance ${Math.min(...strongCross.map((m) => m.distance))} of ${256} bits.`
-    });
-  } else if (advisoryCross.length > 0) {
-    reasons.push({
-      code: 'SIMILAR_DOCUMENT',
-      label: 'A supporting document looks similar to another student\'s upload',
-      weight: 10,
-      detail: `${advisoryCross.length} advisory match(es) within ${ADVISORY_DISTANCE} bits — review manually, this is not proof.`
-    });
-  }
-
-  // --- OCR cross-check across all attachments ----------------------------
   const ocrFiles = [];
   const tamperFiles = [];
   const bestMatches = { enrollmentNo: null, name: null };
@@ -116,21 +80,76 @@ export const analyzeApplication = async (application) => {
   let maxTamperScore = 0;
   const allTamperCues = [];
 
+  let pythonUsed = false;
+  let pythonOfflineReason = null;
+  let bestMl = null;
+
   for (const attachment of attachments) {
-    let text = attachment.ocrText;
-    let confidence = null;
-    if (!text) {
-      const result = await runOcr(attachment.data, attachment.contentType);
-      if (result.available) {
-        text = result.text;
-        confidence = result.confidence;
-        attachment.ocrText = text;
+    // 1. Run Python FastAPI OCR + ELA/Laplacian forensics + RandomForest ML scoring when reachable.
+    // Supporting proofs (ID cards, marksheets, receipts) identify the student, not the requested certificate title.
+    const py = await analyzeFileWithPython({
+      buffer: attachment.data,
+      filename: attachment.originalName,
+      contentType: attachment.contentType,
+      expected: {
+        fullName: application.profileSnapshot?.fullName,
+        enrollmentNo: application.profileSnapshot?.enrollmentNo
+      }
+    });
+
+    let phash = attachment.phash;
+    if (py.available) {
+      pythonUsed = true;
+      if (!phash && py.fraud?.phash) {
+        phash = py.fraud.phash;
+        attachment.phash = phash;
         await attachment.save();
-      } else {
-        ocrFiles.push({ name: attachment.originalName, available: false, reason: result.reason });
+      }
+    } else {
+      pythonOfflineReason = py.reason || 'Python AI service unreachable';
+    }
+
+    if (!phash && attachment.contentType.startsWith('image/')) {
+      phash = await computePhash(attachment.data);
+      if (phash) {
+        attachment.phash = phash;
+        await attachment.save();
       }
     }
 
+    // 2. Duplicate detection across institutional submissions.
+    const matches = await findDuplicates(application, attachment, phash);
+    for (const match of matches) {
+      if (!match.sameStudent) duplicates.crossStudent.push(match);
+      else duplicates.found.push(match);
+    }
+
+    // 3. OCR text extraction & declared field matching (Python first, Node tesseract.js fallback).
+    let text = attachment.ocrText;
+    let confidence = null;
+
+    if (!text && py.available && py.ocr?.ocr_available && py.ocr.extracted_text) {
+      text = py.ocr.extracted_text;
+      confidence = py.ocr.ocr_confidence ?? null;
+      attachment.ocrText = text;
+      await attachment.save();
+    } else if (!text) {
+      const nodeOcr = await runOcr(attachment.data, attachment.contentType);
+      if (nodeOcr.available) {
+        text = nodeOcr.text;
+        confidence = nodeOcr.confidence;
+        attachment.ocrText = text;
+        await attachment.save();
+      } else {
+        ocrFiles.push({
+          name: attachment.originalName,
+          available: false,
+          reason: py.available && py.ocr?.warnings?.[0] ? py.ocr.warnings[0] : nodeOcr.reason
+        });
+      }
+    }
+
+    let consistencyOverride = null;
     if (text) {
       const matched = extractAndMatch(text, application.profileSnapshot);
       ocrFiles.push({ name: attachment.originalName, available: true, confidence, ...matched });
@@ -142,16 +161,90 @@ export const analyzeApplication = async (application) => {
         if (matched.matches[field] === true) bestMatches[field] = true;
         else if (matched.matches[field] === false && bestMatches[field] !== true) bestMatches[field] = false;
       }
-    }
-
-    const fileTamper = await analyzeTamper(attachment.data, attachment.contentType);
-    tamperFiles.push({ name: attachment.originalName, ...fileTamper });
-    if (fileTamper.available) {
-      maxTamperScore = Math.max(maxTamperScore, fileTamper.score);
-      for (const cue of fileTamper.cues || []) {
-        if (!allTamperCues.includes(cue)) allTamperCues.push(cue);
+      const checkedCount = ['enrollmentNo', 'name'].filter((f) => matched.matches[f] !== null).length;
+      if (checkedCount > 0) {
+        const hitCount = ['enrollmentNo', 'name'].filter((f) => matched.matches[f] === true).length;
+        consistencyOverride = Math.round((hitCount / checkedCount) * 100);
       }
     }
+
+    // 4. Image/PDF Forensics + Trained ML Scoring
+    if (py.available && py.fraud) {
+      let pyFraud = py.fraud;
+      // If Python didn't have OCR text (e.g. serverless image without tesseract binary)
+      // but Node OCR extracted consistency metrics, feed consistency back into ML prediction.
+      if (py.ocr && !py.ocr.ocr_available && consistencyOverride !== null) {
+        const refreshed = await analyzeFileWithPython({
+          buffer: attachment.data,
+          filename: attachment.originalName,
+          contentType: attachment.contentType,
+          expected: application.profileSnapshot,
+          ocrConsistencyOverride: consistencyOverride
+        });
+        if (refreshed.available && refreshed.fraud) {
+          pyFraud = refreshed.fraud;
+        }
+      }
+
+      const pyScore = Math.round(Number(pyFraud.risk_score) || 0);
+      const pyCues = Array.isArray(pyFraud.flags) ? pyFraud.flags : [];
+      tamperFiles.push({
+        name: attachment.originalName,
+        available: true,
+        score: pyScore,
+        cues: pyCues,
+        metrics: pyFraud.metrics || {},
+        engine: 'python-ml'
+      });
+      maxTamperScore = Math.max(maxTamperScore, pyScore);
+      for (const cue of pyCues) {
+        if (!allTamperCues.includes(cue)) allTamperCues.push(cue);
+      }
+
+      if (pyFraud.ml) {
+        const currentRisk = Number(pyFraud.ml.ml_risk_score) || 0;
+        if (!bestMl || currentRisk >= bestMl.mlRiskScore) {
+          bestMl = {
+            used: true,
+            modelName: pyFraud.ml.model_name,
+            modelVersion: pyFraud.ml.model_version,
+            fraudProbability: pyFraud.ml.fraud_probability,
+            mlRiskScore: currentRisk,
+            predictedLabel: pyFraud.ml.predicted_label,
+            topFactors: pyFraud.ml.top_factors || [],
+            features: pyFraud.ml.features || {}
+          };
+        }
+      }
+    } else {
+      const fileTamper = await analyzeTamper(attachment.data, attachment.contentType);
+      tamperFiles.push({ name: attachment.originalName, ...fileTamper, engine: 'node-fallback' });
+      if (fileTamper.available) {
+        maxTamperScore = Math.max(maxTamperScore, fileTamper.score);
+        for (const cue of fileTamper.cues || []) {
+          if (!allTamperCues.includes(cue)) allTamperCues.push(cue);
+        }
+      }
+    }
+  }
+
+  const strongCross = duplicates.crossStudent.filter((m) => m.type === 'IDENTICAL_FILE' || m.type === 'SAME_DOCUMENT');
+  const advisoryCross = duplicates.crossStudent.filter((m) => m.type === 'VISUALLY_SIMILAR');
+
+  if (strongCross.length > 0) {
+    reasons.push({
+      code: 'DUPLICATE_DOCUMENT',
+      label: 'A supporting document also appears on another student\'s application',
+      weight: WEIGHTS.duplicate,
+      detail: `${strongCross.length} match(es), closest distance ${Math.min(...strongCross.map((m) => m.distance))} of 256 bits.`
+    });
+  } else if (advisoryCross.length > 0) {
+    reasons.push({
+      code: 'SIMILAR_DOCUMENT',
+      label: 'A supporting document looks similar to another student\'s upload',
+      weight: 10,
+      detail: `${advisoryCross.length} advisory match(es) within ${ADVISORY_DISTANCE} bits — review manually, this is not proof.`
+    });
   }
 
   if (ocrFiles.some((f) => f.available)) {
@@ -181,7 +274,21 @@ export const analyzeApplication = async (application) => {
 
   if (tamperFiles.some((f) => f.available)) {
     tamper = { available: true, score: maxTamperScore, cues: allTamperCues, files: tamperFiles };
-    if (maxTamperScore >= 55) {
+    if (bestMl && bestMl.mlRiskScore >= 55) {
+      const topLabels = (bestMl.topFactors || [])
+        .filter((f) => f.impact === 'risk')
+        .slice(0, 2)
+        .map((f) => f.label)
+        .join('; ');
+      reasons.push({
+        code: 'ML_FRAUD_SIGNAL',
+        label: `Python ML model (${bestMl.modelName} v${bestMl.modelVersion}) flagged anomaly`,
+        weight: WEIGHTS.mlSignal,
+        detail: topLabels
+          ? `ML risk ${bestMl.mlRiskScore}/100 (p=${bestMl.fraudProbability}): ${topLabels}`
+          : allTamperCues.join(' ')
+      });
+    } else if (maxTamperScore >= 55) {
       reasons.push({
         code: 'TAMPER_CUES',
         label: 'Image shows manipulation cues',
@@ -193,7 +300,6 @@ export const analyzeApplication = async (application) => {
     tamper = { ...tamperFiles[0], files: tamperFiles };
   }
 
-  // --- behavioural anomaly ----------------------------------------------
   const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
   const recent = await Application.countDocuments({
     student: application.student,
@@ -208,7 +314,6 @@ export const analyzeApplication = async (application) => {
     });
   }
 
-  // --- optional cloud summary -------------------------------------------
   let cloud = { used: false, reason: 'Cloud AI disabled.' };
   const combinedOcrText = attachments.map((a) => a.ocrText).filter(Boolean).join('\n\n');
   if (ocr.available && combinedOcrText) {
@@ -235,6 +340,11 @@ export const analyzeApplication = async (application) => {
     ocr,
     duplicates: { checked: duplicates.checked, crossStudent: duplicates.crossStudent, sameStudent: duplicates.found },
     tamper,
+    ml: bestMl || { used: false, reason: pythonOfflineReason || 'Python ML skipped' },
+    python: {
+      used: pythonUsed,
+      reason: pythonUsed ? null : pythonOfflineReason
+    },
     cloud,
     analyzedAt: new Date()
   };

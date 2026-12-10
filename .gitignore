@@ -1,6 +1,11 @@
 node_modules/
 dist/
 dist-ssr/
+.venv/
+venv/
+**/__pycache__/
+*.pyc
+ai-service/app/ml/artifacts/feedback_dataset.jsonl
 .env
 .env.local
 .env.*.local

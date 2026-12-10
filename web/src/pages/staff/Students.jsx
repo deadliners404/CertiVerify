@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Users } from 'lucide-react';
-import api from '../../lib/api.js';
-import { EmptyState, PageHeader, SearchInput, Skeleton, Table } from '../../components/ui.jsx';
+import api from '../../services/api.js';
+import { EmptyState, PageHeader, SearchInput, Skeleton, Table } from '../../components/ui/index.js';
 
 export default function Students() {
   const [items, setItems] = useState(null);

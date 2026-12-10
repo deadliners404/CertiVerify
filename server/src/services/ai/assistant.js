@@ -1,5 +1,6 @@
 import { complete, cloudAvailable } from './cloud.js';
 import { cacheGet, cacheSet } from './cache.js';
+import { classifyTopicWithPython } from './pythonClient.js';
 import env from '../../config/env.js';
 
 // A small, honest assistant: intent matching over the institution's own data.
@@ -181,7 +182,18 @@ const formatDocTypes = (types = []) => {
 };
 
 export const askAssistant = async ({ question, user, types = [], applications = [] }) => {
-  const topic = detectTopic(question);
+  const keywordTopic = detectTopic(question);
+  let topic = keywordTopic;
+  let intentSource = 'keyword';
+
+  if (keywordTopic === 'general') {
+    const mlIntent = await classifyTopicWithPython(question);
+    if (mlIntent?.topic && mlIntent.confidence >= 0.35) {
+      topic = mlIntent.topic;
+      intentSource = mlIntent.model_name || 'python-ml';
+    }
+  }
+
   const context = { question, user, types, applications };
 
   // Bypass caching when student application status may vary dynamically;
@@ -231,6 +243,7 @@ export const askAssistant = async ({ question, user, types = [], applications = 
   const fallback = {
     answer: builder(context),
     source: 'local',
+    intentSource,
     topic,
     suggestions: TOPICS.find((t) => t.id === topic)?.suggestions || ['Which documents can I get?', 'How do I apply?', 'How does verification work?']
   };

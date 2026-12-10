@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { FilePlus2, FileBadge } from 'lucide-react';
-import api from '../../lib/api.js';
-import { formatDate } from '../../lib/format.js';
-import { Button, EmptyState, PageHeader, SearchInput, Select, Skeleton, StatusPill, Table } from '../../components/ui.jsx';
+import api from '../../services/api.js';
+import { formatDate } from '../../utils/format.js';
+import { Button, EmptyState, PageHeader, SearchInput, Select, Skeleton, StatusPill, Table } from '../../components/ui/index.js';
 
 const FILTERS = ['ALL', 'DRAFT', 'PENDING', 'APPROVED', 'REJECTED', 'CANCELLED'];
 

@@ -2,6 +2,12 @@ node_modules/
 server/node_modules/
 web/node_modules/
 web/dist/
+.venv/
+ai-service/.venv/
+ai-service/venv/
+ai-service/tests/
+**/__pycache__/
+*.pyc
 .env
 .env.*
 server/.env
@@ -11,6 +17,7 @@ server/keys/
 .git/
 .vercel/
 server/src/scripts/
+docs/
 DIPLOMA_PROJECT_GUIDE.md
 AGENTS.md
 GEMINI.md

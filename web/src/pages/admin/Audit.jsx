@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { ScrollText, RefreshCw, Download } from 'lucide-react';
-import api from '../../lib/api.js';
-import { buildCsv } from '../../lib/csv.js';
-import { formatDate } from '../../lib/format.js';
-import { Button, EmptyState, PageHeader, Select, Skeleton, Table } from '../../components/ui.jsx';
+import api from '../../services/api.js';
+import { buildCsv } from '../../utils/csv.js';
+import { formatDate } from '../../utils/format.js';
+import { Button, EmptyState, PageHeader, Select, Skeleton, Table } from '../../components/ui/index.js';
 
 const ACTIONS = ['', 'LOGIN_SUCCEEDED', 'LOGIN_FAILED', 'APPLICATION_SUBMITTED', 'APPLICATION_APPROVED', 'APPLICATION_REJECTED', 'DOCUMENT_REVOKED', 'USER_CREATED', 'USER_DELETED', 'PROFILE_UPDATED', 'DOCUMENT_TYPE_CREATED'];
 

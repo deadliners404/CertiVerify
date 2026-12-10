@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { UserCheck, XCircle, RefreshCw, Mail, Phone, GraduationCap, Inbox } from 'lucide-react';
-import api from '../../lib/api.js';
-import { useToast } from '../../lib/toast.jsx';
-import { formatDate } from '../../lib/format.js';
-import { Button, Card, EmptyState, Field, Modal, PageHeader, SearchInput, Skeleton, StatusPill, Textarea } from '../../components/ui.jsx';
+import api from '../../services/api.js';
+import { useToast } from '../../hooks/useToast.js';
+import { formatDate } from '../../utils/format.js';
+import { Button, Card, EmptyState, Field, Modal, PageHeader, SearchInput, Skeleton, StatusPill, Textarea } from '../../components/ui/index.js';
 
 export default function Registrations() {
   const toast = useToast();

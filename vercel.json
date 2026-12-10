@@ -4,7 +4,18 @@
   "installCommand": "npm run setup",
   "buildCommand": "npm run build",
   "outputDirectory": "web/dist",
+  "functions": {
+    "api/index.js": {
+      "maxDuration": 30,
+      "excludeFiles": "{ai-service/**,web/src/**,docs/**}"
+    },
+    "api/py_ai.py": {
+      "maxDuration": 30,
+      "excludeFiles": "{web/**,server/**,scripts/**,docs/**}"
+    }
+  },
   "rewrites": [
+    { "source": "/api/py/(.*)", "destination": "/api/py_ai?__path=$1" },
     { "source": "/api/(.*)", "destination": "/api?__path=$1" },
     { "source": "/((?!api/).*)", "destination": "/index.html" }
   ]

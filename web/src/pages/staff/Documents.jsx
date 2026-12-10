@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Download, Ban, ExternalLink, FileCheck2, Eye } from 'lucide-react';
-import api, { downloadPdf } from '../../lib/api.js';
-import { useToast } from '../../lib/toast.jsx';
-import { formatDate } from '../../lib/format.js';
-import { Button, EmptyState, Field, Modal, PageHeader, PdfModal, SearchInput, Skeleton, StatusPill, Table, Textarea } from '../../components/ui.jsx';
+import api, { downloadPdf } from '../../services/api.js';
+import { useToast } from '../../hooks/useToast.js';
+import { formatDate } from '../../utils/format.js';
+import { Button, EmptyState, Field, Modal, PageHeader, PdfModal, SearchInput, Skeleton, StatusPill, Table, Textarea } from '../../components/ui/index.js';
 
 export default function Documents() {
   const toast = useToast();

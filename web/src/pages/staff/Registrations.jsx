@@ -3,7 +3,7 @@ import { UserCheck, XCircle, RefreshCw, Mail, Phone, GraduationCap, Inbox } from
 import api from '../../services/api.js';
 import { useToast } from '../../hooks/useToast.js';
 import { formatDate } from '../../utils/format.js';
-import { Button, Card, EmptyState, Field, Modal, PageHeader, SearchInput, Skeleton, StatusPill, Textarea } from '../../components/ui/index.js';
+import { AlertBanner, Button, Card, DetailList, EmptyState, Field, Modal, PageHeader, SearchInput, Skeleton, StatusPill, Textarea } from '../../components/ui/index.js';
 
 export default function Registrations() {
   const toast = useToast();
@@ -130,31 +130,27 @@ export default function Registrations() {
       >
         {selected && (
           <div className="space-y-4">
-            {error && <p className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-[12px] text-rose-700 dark:text-rose-300">{error}</p>}
+            {error && <AlertBanner tone="error">{error}</AlertBanner>}
 
             <div className="flex gap-4">
               <img
                 src={`/api/staff/registrations/${selected._id}/photo`}
                 alt={selected.fullName}
-                className="h-28 w-24 rounded-xl border border-ink-200 object-cover"
+                className="h-28 w-24 shrink-0 rounded-xl border border-ink-200 object-cover"
               />
-              <dl className="flex-1 space-y-1.5 text-[12px]">
-                {[
-                  ['Name', selected.fullName],
-                  ['Enrollment', selected.enrollmentNo],
-                  ['Department', selected.department],
-                  ['Year', selected.yearOfStudy],
-                  ['Academic year', selected.academicYear],
-                  ['Email', selected.email],
-                  ['Phone', selected.phone || '—'],
-                  ['Token', selected.token]
-                ].map(([label, value]) => (
-                  <div key={label} className="flex justify-between gap-3">
-                    <dt className="text-ink-500">{label}</dt>
-                    <dd className="truncate text-right font-medium text-ink-800">{value}</dd>
-                  </div>
-                ))}
-              </dl>
+              <DetailList
+                className="min-w-0 flex-1 text-[12px]"
+                items={[
+                  { label: 'Name', value: selected.fullName, truncate: true },
+                  { label: 'Enrollment', value: selected.enrollmentNo, mono: true, truncate: true },
+                  { label: 'Department', value: selected.department, truncate: true },
+                  { label: 'Year', value: selected.yearOfStudy, truncate: true },
+                  { label: 'Academic year', value: selected.academicYear, truncate: true },
+                  { label: 'Email', value: selected.email, truncate: true },
+                  { label: 'Phone', value: selected.phone || '—', truncate: true },
+                  { label: 'Token', value: selected.token, mono: true, truncate: true },
+                ]}
+              />
             </div>
 
             <Field label="Remarks" hint="Required when rejecting (at least 10 characters). Stored with the request.">

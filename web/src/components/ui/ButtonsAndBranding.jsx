@@ -1,4 +1,5 @@
-import { Loader2, Sun, Moon, Monitor, ShieldCheck } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Loader2, Sun, Moon, Monitor, ShieldCheck, ArrowLeft, Copy, Check } from 'lucide-react';
 import { useTheme } from '../../hooks/useTheme.js';
 
 const VARIANTS = {
@@ -96,5 +97,48 @@ export const ThemeToggle = ({ compact = true, className = '' }) => {
         );
       })}
     </div>
+  );
+};
+
+export const BackButton = ({ onClick, label = 'Back', className = '' }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    className={`mb-3 inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-ink-500 transition-colors hover:text-ink-800 ${className}`}
+  >
+    <ArrowLeft className="h-3.5 w-3.5" /> {label}
+  </button>
+);
+
+export const CopyButton = ({ value, label = 'Copy', className = '' }) => {
+  const [copied, setCopied] = useState(false);
+  const timerRef = useRef(null);
+
+  useEffect(() => () => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+  }, []);
+
+  const handleCopy = async () => {
+    try {
+      if (!navigator.clipboard?.writeText) return;
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => setCopied(false), 1600);
+    } catch {
+      setCopied(false);
+    }
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={handleCopy}
+      className={`rounded-lg p-1.5 text-ink-500 transition-colors hover:bg-brand-500/10 hover:text-ink-900 ${className}`}
+      aria-label={label}
+      title={label}
+    >
+      {copied ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
+    </button>
   );
 };

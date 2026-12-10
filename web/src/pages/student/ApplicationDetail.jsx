@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
-  ArrowLeft, Download, FileText, Clock, CheckCircle2, XCircle, AlertTriangle,
-  ExternalLink, Ban, Eye, RefreshCw, CopyPlus
+  Download, Eye, FileText, Clock, CheckCircle2, XCircle, AlertTriangle,
+  ExternalLink, Ban, RefreshCw, CopyPlus
 } from 'lucide-react';
 import api, { downloadPdf } from '../../services/api.js';
 import { useToast } from '../../hooks/useToast.js';
-import { formatBytes, formatDate, titleCase } from '../../utils/format.js';
-import { Button, Card, Modal, Skeleton, StatusPill, AttachmentModal, PdfModal } from '../../components/ui/index.js';
+import { formatDate, titleCase } from '../../utils/format.js';
+import {
+  BackButton, Button, Card, DetailList, Modal, Skeleton, StatusPill, AttachmentModal, PdfModal
+} from '../../components/ui/index.js';
+import AttachmentsCard from '../../components/applications/AttachmentsCard.jsx';
 
 const TIMELINE_ICON = { DRAFT: FileText, PENDING: Clock, APPROVED: CheckCircle2, REJECTED: XCircle, CANCELLED: Ban };
 
@@ -59,9 +62,7 @@ export default function ApplicationDetail() {
 
   return (
     <div className="animate-in mx-auto max-w-4xl">
-      <button onClick={() => navigate('/student/applications')} className="mb-3 inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-ink-500 hover:text-ink-800">
-        <ArrowLeft className="h-3.5 w-3.5" /> All applications
-      </button>
+      <BackButton onClick={() => navigate('/student/applications')} label="All applications" />
 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -127,37 +128,21 @@ export default function ApplicationDetail() {
         <div className="space-y-4">
           <Card className="p-5">
             <h2 className="text-[13.5px] font-bold text-ink-900">Application details</h2>
-            <dl className="mt-3 space-y-2 text-[12.5px]">
-              {Object.entries(application.formData || {}).filter(([, v]) => v).map(([key, value]) => (
-                <div key={key} className="flex justify-between gap-3 border-b border-ink-200/60 pb-1.5">
-                  <dt className="text-ink-500">{titleCase(key)}</dt>
-                  <dd className="text-right font-medium text-ink-800">{String(value)}</dd>
-                </div>
-              ))}
-              <div className="flex justify-between gap-3"><dt className="text-ink-500">Student</dt><dd className="font-medium text-ink-800">{application.profileSnapshot.fullName}</dd></div>
-              <div className="flex justify-between gap-3"><dt className="text-ink-500">Enrollment</dt><dd className="font-mono text-ink-800">{application.profileSnapshot.enrollmentNo}</dd></div>
-              <div className="flex justify-between gap-3"><dt className="text-ink-500">Submitted</dt><dd className="font-medium text-ink-800">{formatDate(application.submittedAt, true)}</dd></div>
-            </dl>
+            <DetailList
+              className="mt-3"
+              divided
+              items={[
+                ...Object.entries(application.formData || {})
+                  .filter(([, v]) => v)
+                  .map(([key, value]) => ({ key: `form-${key}`, label: titleCase(key), value: String(value) })),
+                { key: 'snapshot-student', label: 'Student', value: application.profileSnapshot.fullName },
+                { key: 'snapshot-enrollment', label: 'Enrollment', value: application.profileSnapshot.enrollmentNo, mono: true },
+                { key: 'snapshot-submitted', label: 'Submitted', value: formatDate(application.submittedAt, true) },
+              ]}
+            />
           </Card>
 
-          <Card className="p-5">
-            <h2 className="text-[13.5px] font-bold text-ink-900">Supporting files</h2>
-            {attachments?.length === 0 && <p className="mt-2 text-[12.5px] text-ink-500">No files attached.</p>}
-            <div className="mt-3 space-y-2">
-              {attachments?.map((file) => (
-                <div key={file._id} className="flex items-center gap-3 rounded-xl border border-ink-200/60 px-3 py-2">
-                  <FileText className="h-4 w-4 shrink-0 text-ink-400" />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[12.5px] font-medium text-ink-800">{file.originalName}</p>
-                    <p className="text-[11px] text-ink-400">{file.requirementLabel} · {formatBytes(file.size)} · sha256 {file.sha256.slice(0, 10)}…</p>
-                  </div>
-                  <button onClick={() => setPreview(file)} className="rounded-lg p-1.5 text-ink-500 hover:bg-brand-500/10 hover:text-ink-900" aria-label="Preview file">
-                    <Eye className="h-4 w-4" />
-                  </button>
-                </div>
-              ))}
-            </div>
-          </Card>
+          <AttachmentsCard files={attachments} onPreview={setPreview} />
         </div>
 
         <Card className="h-fit p-5">

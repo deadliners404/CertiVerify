@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { ShieldCheck, KeyRound, CheckCircle2, AlertTriangle, Copy, Check, Download, RefreshCw } from 'lucide-react';
+import { ShieldCheck, KeyRound, Copy, Check, Download, RefreshCw } from 'lucide-react';
 import api from '../../services/api.js';
 import { formatDate } from '../../utils/format.js';
-import { Button, Card, PageHeader, Skeleton, Table } from '../../components/ui/index.js';
+import { AlertBanner, Button, Card, PageHeader, Skeleton, Table } from '../../components/ui/index.js';
 
 const sha256Hex = async (text) => {
   const bytes = new TextEncoder().encode(text);
@@ -120,12 +120,11 @@ export default function Transparency() {
               </div>
 
               {verified && (
-                <div className={`mt-3 flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-[12.5px] font-medium ${verified.ok ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' : 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300'}`}>
-                  {verified.ok ? <CheckCircle2 className="h-4 w-4 shrink-0" /> : <AlertTriangle className="h-4 w-4 shrink-0" />}
+                <AlertBanner tone={verified.ok ? 'success' : 'error'} className="mt-3 font-medium">
                   {verified.ok
                     ? `All ${verified.checked} ledger entries verified cleanly in your browser.`
                     : `Chain mismatch detected at entry #${verified.broken.join(', #')}.`}
-                </div>
+                </AlertBanner>
               )}
 
               <div className="mt-4">

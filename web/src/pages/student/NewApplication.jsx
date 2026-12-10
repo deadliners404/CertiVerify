@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  Check, ChevronRight, Upload, X, FileBadge, Sparkles, Loader2, AlertTriangle,
-  ShieldCheck, ScanLine, ArrowLeft
+  Check, ChevronRight, Upload, FileBadge, Sparkles, Loader2,
+  ShieldCheck, ScanLine
 } from 'lucide-react';
 import api from '../../services/api.js';
 import { useAuth } from '../../hooks/useAuth.js';
 import { useToast } from '../../hooks/useToast.js';
 import { formatBytes, titleCase } from '../../utils/format.js';
-import { Button, Card, Field, Input, Select, Skeleton, Textarea } from '../../components/ui/index.js';
+import { AlertBanner, BackButton, Button, Card, DetailList, Field, Input, Select, Skeleton, Textarea } from '../../components/ui/index.js';
 
 const STEPS = ['Document', 'Details & files', 'Review'];
 
@@ -156,9 +156,7 @@ export default function NewApplication() {
   return (
     <div className="animate-in mx-auto max-w-3xl">
       <div className="mb-6">
-        <button onClick={() => (step === 0 ? navigate('/student') : setStep(step - 1))} className="mb-3 inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-ink-500 hover:text-ink-800">
-          <ArrowLeft className="h-3.5 w-3.5" /> {step === 0 ? 'Dashboard' : 'Back'}
-        </button>
+        <BackButton onClick={() => (step === 0 ? navigate('/student') : setStep(step - 1))} label={step === 0 ? 'Dashboard' : 'Back'} />
         <h1 className="text-[22px] font-bold tracking-tight text-ink-900">New application</h1>
         <div className="mt-4 flex items-center gap-2">
           {STEPS.map((label, index) => (
@@ -174,9 +172,7 @@ export default function NewApplication() {
       </div>
 
       {error && (
-        <div className="mb-4 flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-[12.5px] text-rose-700 dark:text-rose-300">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
-        </div>
+        <AlertBanner tone="error" className="mb-4">{error}</AlertBanner>
       )}
 
       {step === 0 && (
@@ -346,14 +342,12 @@ export default function NewApplication() {
             </div>
             <div className="p-5">
               <p className="text-[11.5px] font-bold uppercase tracking-wide text-ink-500">Details</p>
-              <dl className="mt-2 space-y-1.5">
-                {Object.entries(formData).filter(([, v]) => v).map(([key, value]) => (
-                  <div key={key} className="flex justify-between gap-3 text-[12.5px]">
-                    <dt className="text-ink-500">{titleCase(key)}</dt>
-                    <dd className="text-right font-medium text-ink-800">{String(value)}</dd>
-                  </div>
-                ))}
-              </dl>
+              <DetailList
+                className="mt-2"
+                items={Object.entries(formData)
+                  .filter(([, v]) => v)
+                  .map(([key, value]) => ({ label: titleCase(key), value: String(value) }))}
+              />
             </div>
             <div className="p-5">
               <p className="text-[11.5px] font-bold uppercase tracking-wide text-ink-500">Files</p>

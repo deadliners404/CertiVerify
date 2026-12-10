@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Loader2, Inbox, Sparkles, Cloud, Cpu } from 'lucide-react';
+import { Loader2, Inbox, Sparkles, Cloud, Cpu, AlertTriangle, CheckCircle2, Info } from 'lucide-react';
 import { STATUS_STYLES, RISK_STYLES, titleCase } from '../../utils/format.js';
+import { CopyButton } from './ButtonsAndBranding.jsx';
 
 export const Card = ({ className = '', children, cyber = false, ...props }) => (
   <div className={`${cyber ? 'card-cyber' : 'card'} ${className}`} {...props}>{children}</div>
@@ -164,7 +165,7 @@ export const StatCard = ({ label, value, hint, icon: Icon, tone = 'brand', anima
   );
 };
 
-export const RiskGauge = ({ score = 0, level = 'LOW', size = 96 }) => {
+export const RiskGauge = ({ score = 0, level = 'LOW', size = 96, dark = false }) => {
   const radius = size / 2 - 6;
   const circumference = 2 * Math.PI * radius;
   const offset = circumference - (Math.min(100, Math.max(0, score)) / 100) * circumference;
@@ -188,8 +189,12 @@ export const RiskGauge = ({ score = 0, level = 'LOW', size = 96 }) => {
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="font-display text-xl font-bold text-ink-950">{Math.round(score)}</span>
-        <span className="text-[9px] font-semibold uppercase tracking-wider text-ink-500">risk</span>
+        <span className={`font-display font-bold ${size <= 56 ? 'text-[11px] leading-none' : 'text-xl'} ${dark ? 'text-white' : 'text-ink-950'}`}>
+          {Math.round(score)}
+        </span>
+        {size > 56 && (
+          <span className={`text-[9px] font-semibold uppercase tracking-wider ${dark ? 'text-emerald-200/75' : 'text-ink-500'}`}>risk</span>
+        )}
       </div>
     </div>
   );
@@ -231,4 +236,69 @@ export const SectionTitle = ({ icon: Icon = Sparkles, title, hint, action }) => 
     </div>
     {action}
   </div>
+);
+
+const ALERT_TONES = {
+  error: {
+    box: 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300',
+    icon: AlertTriangle
+  },
+  warning: {
+    box: 'border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300',
+    icon: AlertTriangle
+  },
+  success: {
+    box: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
+    icon: CheckCircle2
+  },
+  info: {
+    box: 'border-brand-500/30 bg-brand-500/10 text-brand-700 dark:text-brand-300',
+    icon: Info
+  }
+};
+
+export const AlertBanner = ({ tone = 'error', children, className = '', role }) => {
+  if (!children) return null;
+  const cfg = ALERT_TONES[tone] || ALERT_TONES.error;
+  const Icon = cfg.icon;
+  const resolvedRole = role ?? (tone === 'error' || tone === 'warning' ? 'alert' : 'status');
+  return (
+    <div role={resolvedRole} className={`flex items-start gap-2 rounded-xl border px-3.5 py-2.5 text-[12px] leading-relaxed ${cfg.box} ${className}`}>
+      <Icon className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+      <div className="min-w-0 flex-1">{children}</div>
+    </div>
+  );
+};
+
+export const DetailList = ({ items = [], divided = false, dark = false, className = '' }) => (
+  <dl className={`space-y-2 text-[12.5px] ${className}`}>
+    {items.map((item, idx) => {
+      if (item.divider) {
+        return <div key={item.key || `divider-${idx}`} className={`my-2 border-t ${dark ? 'border-white/10' : 'border-ink-200/70'}`} />;
+      }
+      const displayValue = item.value === 0 ? '0' : (item.value || '—');
+      const canCopy = Boolean(item.copy && (item.value === 0 || item.value));
+      return (
+        <div
+          key={item.key ?? `${item.label}-${idx}`}
+          className={`flex items-start justify-between gap-3 ${divided ? `border-b pb-1.5 ${dark ? 'border-white/10' : 'border-ink-200/60'}` : ''}`}
+        >
+          <dt className={`flex shrink-0 items-center gap-2 ${dark ? 'text-emerald-200/75' : 'text-ink-500'}`}>
+            {item.icon && <item.icon className={`h-3.5 w-3.5 ${dark ? 'text-emerald-300/70' : 'text-ink-400'}`} />}
+            <span>{item.label}</span>
+          </dt>
+          <dd className="flex min-w-0 items-center justify-end gap-1">
+            <span
+              className={`${item.truncate ? 'truncate' : 'break-words'} text-right font-medium ${item.mono ? 'font-mono' : ''} ${
+                dark ? 'text-white' : 'text-ink-800'
+              }`}
+            >
+              {displayValue}
+            </span>
+            {canCopy && <CopyButton value={String(item.value)} label={`Copy ${item.label}`} />}
+          </dd>
+        </div>
+      );
+    })}
+  </dl>
 );

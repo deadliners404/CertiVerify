@@ -4,11 +4,11 @@ import {
   ArrowLeft, CheckCircle2, XCircle, Download, Eye, Sparkles, AlertTriangle,
   RefreshCw, Loader2, Ban
 } from 'lucide-react';
-import api, { downloadPdf } from '../../lib/api.js';
-import { useToast } from '../../lib/toast.jsx';
-import { formatBytes, formatDate, titleCase } from '../../lib/format.js';
-import { Button, Card, ConfirmModal, Field, Modal, RiskBadge, RiskGauge, Skeleton, StatusPill, Textarea, AttachmentModal, PdfModal } from '../../components/ui.jsx';
-import AiSummary from '../../components/AiSummary.jsx';
+import api, { downloadPdf } from '../../services/api.js';
+import { useToast } from '../../hooks/useToast.js';
+import { formatBytes, formatDate, titleCase } from '../../utils/format.js';
+import { Button, Card, ConfirmModal, Field, Modal, RiskBadge, RiskGauge, Skeleton, StatusPill, Textarea, AttachmentModal, PdfModal } from '../../components/ui/index.js';
+import AiSummary from '../../components/ai/AiSummary.jsx';
 
 export default function Review() {
   const { id } = useParams();
@@ -25,6 +25,7 @@ export default function Review() {
   const [actionError, setActionError] = useState('');
   const [pdfPreviewOpen, setPdfPreviewOpen] = useState(false);
   const [confirmDecision, setConfirmDecision] = useState('');
+  const [mlFeedbackBusy, setMlFeedbackBusy] = useState(false);
 
   const load = () => api.get(`/staff/applications/${id}`).then(setData).catch((err) => setError(err.message));
   useEffect(() => {
@@ -71,6 +72,23 @@ export default function Review() {
       toast.error(err.message);
     } finally {
       setReanalyzing(false);
+    }
+  };
+
+  const sendMlFeedback = async (label) => {
+    setMlFeedbackBusy(true);
+    try {
+      const res = await api.post('/ai/ml/feedback', { applicationId: id, label });
+      const acc = res?.model?.cv_accuracy ? ` (${Math.round(res.model.cv_accuracy * 100)}% CV acc)` : '';
+      toast.success(
+        res?.synced
+          ? `ML model retrained on ${res.feedbackSamples} feedback sample(s)${acc}`
+          : 'Training sample recorded for next ML sync'
+      );
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setMlFeedbackBusy(false);
     }
   };
 
@@ -207,8 +225,45 @@ export default function Review() {
                 <SignalRow label="Duplicate check" value={ai.duplicates ? `${ai.duplicates.crossStudent?.length || 0} cross-student match(es)` : 'not run'} ok={!ai.duplicates?.crossStudent?.length} />
                 <SignalRow label="Text vs declared" value={ai.ocr?.available ? (ai.ocr.mismatches > 0 ? `${ai.ocr.mismatches} mismatch(es)` : 'fields match') : (ai.ocr?.reason || 'not available')} ok={ai.ocr?.available ? ai.ocr.mismatches === 0 : null} />
                 <SignalRow label="Image forensics" value={ai.tamper?.available ? `score ${ai.tamper.score}` : 'not available'} ok={ai.tamper?.available ? ai.tamper.score < 55 : null} />
+                <SignalRow
+                  label="Python ML model"
+                  value={ai.ml?.used ? `${Math.round((ai.ml.fraudProbability || 0) * 100)}% risk · v${ai.ml.modelVersion || '2.0'}` : (ai.ml?.reason || 'fallback heuristics')}
+                  ok={ai.ml?.used ? ai.ml.predictedLabel === 0 : null}
+                />
                 <SignalRow label="Cloud review" value={ai.cloud?.used ? 'summary added' : (ai.cloud?.reason || 'disabled')} ok={ai.cloud?.used ? true : null} />
               </div>
+
+              {ai.ml?.used && ai.ml.topFactors?.length > 0 && (
+                <div className="mt-3 rounded-xl border border-ink-200/70 bg-surface-2/70 p-2.5">
+                  <p className="text-[10.5px] font-bold uppercase tracking-wider text-ink-500">
+                    Top ML Factors ({ai.ml.modelName})
+                  </p>
+                  <div className="mt-1.5 space-y-1">
+                    {ai.ml.topFactors.slice(0, 3).map((factor) => (
+                      <div key={factor.feature} className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="truncate text-ink-700">{factor.label}</span>
+                        <span className={`shrink-0 font-mono font-semibold ${factor.impact === 'risk' ? 'text-rose-600 dark:text-rose-300' : 'text-emerald-600 dark:text-emerald-300'}`}>
+                          {factor.value} ({Math.round(factor.importance * 100)}%)
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {ai.ml?.features && (
+                <div className="mt-3 rounded-xl border border-ink-200/70 bg-surface-2/60 p-2.5">
+                  <p className="text-[10.5px] font-bold uppercase tracking-wider text-ink-500">Train ML from review</p>
+                  <div className="mt-1.5 flex gap-2">
+                    <Button size="sm" variant="secondary" className="flex-1" loading={mlFeedbackBusy} onClick={() => sendMlFeedback(0)}>
+                      Mark Authentic
+                    </Button>
+                    <Button size="sm" variant="subtle" className="flex-1" loading={mlFeedbackBusy} onClick={() => sendMlFeedback(1)}>
+                      Flag Suspicious
+                    </Button>
+                  </div>
+                </div>
+              )}
 
               {ai.ocr?.available && ai.ocr.extracted && (
                 <details className="mt-3 rounded-xl border border-ink-200/70 bg-surface-2/80 p-2.5">

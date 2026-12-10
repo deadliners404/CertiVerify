@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Plus, Trash2, FileBadge, Pencil, Eye } from 'lucide-react';
-import api from '../../lib/api.js';
-import { useToast } from '../../lib/toast.jsx';
-import { Button, Card, Field, Input, Modal, PageHeader, PdfModal, Select, Skeleton, Textarea } from '../../components/ui.jsx';
+import api from '../../services/api.js';
+import { useToast } from '../../hooks/useToast.js';
+import { Button, Card, Field, Input, Modal, PageHeader, PdfModal, Select, Skeleton, Textarea } from '../../components/ui/index.js';
 
 const CATEGORIES = ['ACADEMIC', 'TRANSFER', 'IDENTITY', 'OTHER'];
 const FIELD_TYPES = ['text', 'textarea', 'date', 'select', 'number'];

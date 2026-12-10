@@ -1,19 +1,17 @@
 import { Suspense, lazy } from 'react';
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { useAuth, homeFor } from './lib/auth.jsx';
-import Shell from './components/Shell.jsx';
-import AiChat from './components/AiChat.jsx';
-import { Spinner } from './components/ui.jsx';
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { useAuth, homeFor } from './hooks/useAuth.js';
+import ProtectedRoute, { FullPageSpinner } from './routes/ProtectedRoute.jsx';
+import AiChat from './components/ai/AiChat.jsx';
 
-import Landing from './pages/Landing.jsx';
-import Login from './pages/Login.jsx';
+import Landing from './pages/public/Landing.jsx';
+import Login from './pages/auth/Login.jsx';
 
-const Register = lazy(() => import('./pages/Register.jsx'));
-const Forgot = lazy(() => import('./pages/Forgot.jsx'));
-const Verify = lazy(() => import('./pages/Verify.jsx'));
-const Transparency = lazy(() => import('./pages/Transparency.jsx'));
-const RegisterStatus = lazy(() => import('./pages/RegisterStatus.jsx'));
-const NotFound = lazy(() => import('./pages/NotFound.jsx'));
+const Register = lazy(() => import('./pages/auth/Register.jsx'));
+const Forgot = lazy(() => import('./pages/auth/Forgot.jsx'));
+const Verify = lazy(() => import('./pages/public/Verify.jsx'));
+const RegisterStatus = lazy(() => import('./pages/auth/RegisterStatus.jsx'));
+const NotFound = lazy(() => import('./pages/public/NotFound.jsx'));
 
 const StudentDashboard = lazy(() => import('./pages/student/Dashboard.jsx'));
 const NewApplication = lazy(() => import('./pages/student/NewApplication.jsx'));
@@ -30,26 +28,8 @@ const AdminAnalytics = lazy(() => import('./pages/admin/Analytics.jsx'));
 const AdminUsers = lazy(() => import('./pages/admin/Users.jsx'));
 const AdminDocumentTypes = lazy(() => import('./pages/admin/DocumentTypes.jsx'));
 const AdminAudit = lazy(() => import('./pages/admin/Audit.jsx'));
-const Profile = lazy(() => import('./pages/Profile.jsx'));
-
-const FullPageSpinner = () => (
-  <div className="flex min-h-screen items-center justify-center bg-ink-50">
-    <div className="flex items-center gap-2 text-sm font-medium text-ink-500">
-      <Spinner /> Loading your workspace…
-    </div>
-  </div>
-);
-
-const Protected = ({ roles, children }) => {
-  const { user, loading } = useAuth();
-  const location = useLocation();
-
-  if (loading) return <FullPageSpinner />;
-  if (!user) return <Navigate to="/login" state={{ from: location.pathname }} replace />;
-  if (roles && !roles.includes(user.role)) return <Navigate to={homeFor(user.role)} replace />;
-
-  return <Shell>{children}</Shell>;
-};
+const Transparency = lazy(() => import('./pages/admin/Transparency.jsx'));
+const Profile = lazy(() => import('./pages/common/Profile.jsx'));
 
 export default function App() {
   const { user, loading, hasSessionHint } = useAuth();
@@ -67,23 +47,23 @@ export default function App() {
           <Route path="/verify" element={<Verify />} />
           <Route path="/verify/*" element={<Verify />} />
 
-          <Route path="/student" element={<Protected roles={['STUDENT']}><StudentDashboard /></Protected>} />
-          <Route path="/student/new" element={<Protected roles={['STUDENT']}><NewApplication /></Protected>} />
-          <Route path="/student/applications" element={<Protected roles={['STUDENT']}><Applications /></Protected>} />
-          <Route path="/student/applications/:id" element={<Protected roles={['STUDENT']}><ApplicationDetail /></Protected>} />
+          <Route path="/student" element={<ProtectedRoute roles={['STUDENT']}><StudentDashboard /></ProtectedRoute>} />
+          <Route path="/student/new" element={<ProtectedRoute roles={['STUDENT']}><NewApplication /></ProtectedRoute>} />
+          <Route path="/student/applications" element={<ProtectedRoute roles={['STUDENT']}><Applications /></ProtectedRoute>} />
+          <Route path="/student/applications/:id" element={<ProtectedRoute roles={['STUDENT']}><ApplicationDetail /></ProtectedRoute>} />
 
-          <Route path="/staff" element={<Protected roles={['HOD', 'ADMIN']}><StaffQueue /></Protected>} />
-          <Route path="/staff/applications/:id" element={<Protected roles={['HOD', 'ADMIN']}><StaffReview /></Protected>} />
-          <Route path="/staff/documents" element={<Protected roles={['HOD', 'ADMIN']}><StaffDocuments /></Protected>} />
-          <Route path="/staff/students" element={<Protected roles={['HOD', 'ADMIN']}><StaffStudents /></Protected>} />
-          <Route path="/staff/registrations" element={<Protected roles={['HOD', 'ADMIN']}><StaffRegistrations /></Protected>} />
+          <Route path="/staff" element={<ProtectedRoute roles={['HOD', 'ADMIN']}><StaffQueue /></ProtectedRoute>} />
+          <Route path="/staff/applications/:id" element={<ProtectedRoute roles={['HOD', 'ADMIN']}><StaffReview /></ProtectedRoute>} />
+          <Route path="/staff/documents" element={<ProtectedRoute roles={['HOD', 'ADMIN']}><StaffDocuments /></ProtectedRoute>} />
+          <Route path="/staff/students" element={<ProtectedRoute roles={['HOD', 'ADMIN']}><StaffStudents /></ProtectedRoute>} />
+          <Route path="/staff/registrations" element={<ProtectedRoute roles={['HOD', 'ADMIN']}><StaffRegistrations /></ProtectedRoute>} />
 
-          <Route path="/admin" element={<Protected roles={['ADMIN']}><AdminAnalytics /></Protected>} />
-          <Route path="/admin/users" element={<Protected roles={['ADMIN']}><AdminUsers /></Protected>} />
-          <Route path="/admin/document-types" element={<Protected roles={['ADMIN']}><AdminDocumentTypes /></Protected>} />
-          <Route path="/admin/audit" element={<Protected roles={['ADMIN']}><AdminAudit /></Protected>} />
-          <Route path="/transparency" element={<Protected roles={['ADMIN']}><Transparency /></Protected>} />
-          <Route path="/profile" element={<Protected roles={['STUDENT', 'HOD', 'ADMIN']}><Profile /></Protected>} />
+          <Route path="/admin" element={<ProtectedRoute roles={['ADMIN']}><AdminAnalytics /></ProtectedRoute>} />
+          <Route path="/admin/users" element={<ProtectedRoute roles={['ADMIN']}><AdminUsers /></ProtectedRoute>} />
+          <Route path="/admin/document-types" element={<ProtectedRoute roles={['ADMIN']}><AdminDocumentTypes /></ProtectedRoute>} />
+          <Route path="/admin/audit" element={<ProtectedRoute roles={['ADMIN']}><AdminAudit /></ProtectedRoute>} />
+          <Route path="/transparency" element={<ProtectedRoute roles={['ADMIN']}><Transparency /></ProtectedRoute>} />
+          <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
 
           <Route path="*" element={<NotFound />} />
         </Routes>

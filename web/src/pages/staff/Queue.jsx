@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ClipboardList, RefreshCw, ArrowRight, Inbox, ShieldAlert, CheckCircle2, Clock } from 'lucide-react';
-import api from '../../lib/api.js';
-import { relativeTime } from '../../lib/format.js';
-import { Button, EmptyState, PageHeader, RiskBadge, SearchInput, Select, Skeleton, StatCard, StatusPill } from '../../components/ui.jsx';
+import api from '../../services/api.js';
+import { relativeTime } from '../../utils/format.js';
+import { Button, EmptyState, PageHeader, RiskBadge, SearchInput, Select, Skeleton, StatCard, StatusPill } from '../../components/ui/index.js';
 
 const TABS = ['PENDING', 'APPROVED', 'REJECTED'];
 const RISKS = ['ALL', 'LOW', 'MEDIUM', 'HIGH'];

@@ -4,11 +4,11 @@ import {
   Check, ChevronRight, Upload, X, FileBadge, Sparkles, Loader2, AlertTriangle,
   ShieldCheck, ScanLine, ArrowLeft
 } from 'lucide-react';
-import api from '../../lib/api.js';
-import { useAuth } from '../../lib/auth.jsx';
-import { useToast } from '../../lib/toast.jsx';
-import { formatBytes, titleCase } from '../../lib/format.js';
-import { Button, Card, Field, Input, Select, Skeleton, Textarea } from '../../components/ui.jsx';
+import api from '../../services/api.js';
+import { useAuth } from '../../hooks/useAuth.js';
+import { useToast } from '../../hooks/useToast.js';
+import { formatBytes, titleCase } from '../../utils/format.js';
+import { Button, Card, Field, Input, Select, Skeleton, Textarea } from '../../components/ui/index.js';
 
 const STEPS = ['Document', 'Details & files', 'Review'];
 
@@ -393,7 +393,9 @@ const PreviewPanel = ({ data }) => (
 
     {data.ocr?.available ? (
       <div>
-        <p className="text-[11px] font-semibold text-ink-700">Text read from the file ({data.ocr.confidence}% confidence)</p>
+        <p className="text-[11px] font-semibold text-ink-700">
+          Text read from the file{data.ocr.confidence != null ? ` (${data.ocr.confidence}% confidence)` : ''}
+        </p>
         {data.ocr.match && (
           <div className="mt-1 flex flex-wrap gap-1.5">
             {Object.entries(data.ocr.match.matches || {}).map(([field, ok]) => (

@@ -41,6 +41,8 @@ const applicationSchema = new mongoose.Schema({
     ocr: { type: mongoose.Schema.Types.Mixed, default: null },
     duplicates: { type: mongoose.Schema.Types.Mixed, default: null },
     tamper: { type: mongoose.Schema.Types.Mixed, default: null },
+    ml: { type: mongoose.Schema.Types.Mixed, default: null },
+    python: { type: mongoose.Schema.Types.Mixed, default: null },
     cloud: { type: mongoose.Schema.Types.Mixed, default: null },
     analyzedAt: { type: Date, default: null }
   },

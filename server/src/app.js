@@ -8,12 +8,12 @@ import mongoose from 'mongoose';
 import fs from 'node:fs';
 import env from './config/env.js';
 
-import authRoutes from './routes/auth.js';
-import publicRoutes from './routes/public.js';
-import studentRoutes from './routes/student.js';
-import staffRoutes from './routes/staff.js';
-import adminRoutes from './routes/admin.js';
-import aiRoutes from './routes/ai.js';
+import authRoutes from './routes/authRoutes.js';
+import publicRoutes from './routes/publicRoutes.js';
+import studentRoutes from './routes/studentRoutes.js';
+import staffRoutes from './routes/staffRoutes.js';
+import adminRoutes from './routes/adminRoutes.js';
+import aiRoutes from './routes/aiRoutes.js';
 import { notFound, errorHandler } from './middleware/error.js';
 
 export const createApp = () => {

@@ -4,10 +4,11 @@ import {
   FileText, CheckCircle2, Clock, XCircle, Users, ShieldCheck,
   AlertTriangle, RefreshCw, Cloud, Cpu, ArrowRight, Activity, FileCheck2, Ban
 } from 'lucide-react';
-import api from '../../lib/api.js';
-import { relativeTime, titleCase } from '../../lib/format.js';
-import { AnimatedNumber, Button, Card, PageHeader, Skeleton } from '../../components/ui.jsx';
-import { AreaLineChart, DepartmentChart, DonutChart, Sparkline } from '../../components/Charts.jsx';
+import api from '../../services/api.js';
+import { useToast } from '../../hooks/useToast.js';
+import { relativeTime, titleCase } from '../../utils/format.js';
+import { AnimatedNumber, Button, Card, PageHeader, Skeleton } from '../../components/ui/index.js';
+import { AreaLineChart, DepartmentChart, DonutChart, Sparkline } from '../../components/charts/Charts.jsx';
 
 const RANGES = [
   { id: '7d', label: '7D' },
@@ -39,10 +40,25 @@ const KpiCard = ({ label, value, hint, icon: Icon, color = '#10b981', toneClass 
 );
 
 export default function Analytics() {
+  const toast = useToast();
   const [range, setRange] = useState('30d');
   const [data, setData] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [retraining, setRetraining] = useState(false);
   const [error, setError] = useState('');
+
+  const retrainMl = async () => {
+    setRetraining(true);
+    try {
+      const res = await api.post('/ai/ml/retrain');
+      toast.success(`ML model retrained (${res.feedbackSamples} feedback sample(s), v${res.model?.model_version || '2.0'})`);
+      load(range);
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setRetraining(false);
+    }
+  };
 
   const load = useCallback((selectedRange = range) => {
     setError('');
@@ -92,6 +108,7 @@ export default function Analytics() {
     applicationTrend = [],
     recentActivity = [],
     cloudAi,
+    mlModel,
     system
   } = data;
 
@@ -274,7 +291,7 @@ export default function Analytics() {
               </div>
             </div>
 
-            <div className="mt-3.5 grid gap-2.5 sm:grid-cols-2 text-[11.5px]">
+            <div className="mt-3.5 grid gap-2.5 sm:grid-cols-3 text-[11.5px]">
               <div className="rounded-xl border border-white/15 bg-white/10 p-2.5">
                 <p className="text-[10px] font-semibold uppercase tracking-wide text-emerald-200/75">Signing ({system.algorithm})</p>
                 <p className="mt-0.5 truncate font-mono text-emerald-100">{system.keyFingerprint}</p>
@@ -293,6 +310,22 @@ export default function Analytics() {
                   <p className="mt-0.5 truncate font-mono text-white">{cloudAi.model}</p>
                 </div>
               )}
+              {mlModel && (
+                <div className="rounded-xl border border-white/15 bg-white/10 p-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-emerald-200/75">
+                      <Cpu className={`h-3 w-3 ${mlModel.pythonOnline ? 'text-emerald-300' : 'text-amber-300'}`} />
+                      Python ML
+                    </span>
+                    <span className="font-mono text-[10.5px] text-emerald-200">
+                      {mlModel.pythonOnline ? `v${mlModel.modelVersion}` : 'Standby'}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 truncate font-mono text-white">
+                    {mlModel.totalSamples} samples · {mlModel.feedbackSamples} learned
+                  </p>
+                </div>
+              )}
             </div>
           </div>
 
@@ -303,6 +336,15 @@ export default function Analytics() {
             <Link to="/staff/documents" className="inline-flex items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-2.5 py-1.5 text-[12px] font-semibold text-white hover:bg-white/20">
               <Ban className="h-3.5 w-3.5" /> Revoked ({totals.revoked})
             </Link>
+            <button
+              type="button"
+              disabled={retraining}
+              onClick={retrainMl}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-400/35 bg-emerald-500/20 px-2.5 py-1.5 text-[12px] font-semibold text-white hover:bg-emerald-500/35 disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${retraining ? 'animate-spin' : ''}`} />
+              {retraining ? 'Retraining…' : 'Retrain ML Model'}
+            </button>
           </div>
         </Card>
       </div>

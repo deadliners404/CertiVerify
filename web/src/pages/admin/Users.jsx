@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { UserPlus, Power, ShieldCheck, Trash2, AlertTriangle, Sparkles } from 'lucide-react';
-import api from '../../lib/api.js';
-import { useAuth } from '../../lib/auth.jsx';
-import { useToast } from '../../lib/toast.jsx';
-import { DEPARTMENTS, titleCase } from '../../lib/format.js';
-import { Button, ConfirmModal, Field, Input, Modal, PageHeader, SearchInput, Select, Skeleton, Table } from '../../components/ui.jsx';
+import api from '../../services/api.js';
+import { useAuth } from '../../hooks/useAuth.js';
+import { useToast } from '../../hooks/useToast.js';
+import { DEPARTMENTS, titleCase } from '../../utils/format.js';
+import { Button, ConfirmModal, Field, Input, Modal, PageHeader, SearchInput, Select, Skeleton, Table } from '../../components/ui/index.js';
 
 const STAFF_DEPARTMENTS = [...DEPARTMENTS, 'Administration'];
 

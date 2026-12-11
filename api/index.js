@@ -2,7 +2,6 @@ import env from '../server/src/config/env.js';
 import { connectDB, isDbConnected } from '../server/src/config/db.js';
 import { ensureSigningKeys } from '../server/src/services/crypto.js';
 import { createApp } from '../server/src/app.js';
-import User from '../server/src/models/User.js';
 import Counter from '../server/src/models/Counter.js';
 import { ensureGpMirajSeed, GP_MIRAJ_SEED_KEY } from '../server/src/seed.js';
 
@@ -31,8 +30,7 @@ const ensureDb = async () => {
       await connectDB();
       await ensureSigningKeys();
       if (!initialized) {
-        const users = await User.estimatedDocumentCount();
-        const seeded = users > 0 && Boolean(await Counter.exists({ _id: GP_MIRAJ_SEED_KEY }));
+        const seeded = Boolean(await Counter.exists({ _id: GP_MIRAJ_SEED_KEY }));
         if (!seeded) {
           await ensureGpMirajSeed({ quiet: true });
         }

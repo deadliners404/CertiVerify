@@ -1,12 +1,11 @@
 import mongoose from 'mongoose';
 import User from './models/User.js';
-import StudentProfile from './models/StudentProfile.js';
 import DocumentType from './models/DocumentType.js';
 import Application from './models/Application.js';
 import IssuedDocument from './models/IssuedDocument.js';
 import Counter, { nextSequence } from './models/Counter.js';
-import { DEMO_REGISTRATIONS } from './data/demoRegistrations.js';
-import { seedRegistrationsFromRows } from './services/seedRegistrations.js';
+import { DEMO_CSV_STUDENTS } from './data/demoStudents.js';
+import { purgeOldStudentData, seedApprovedStudentsFromRows } from './services/seedRegistrations.js';
 import { buildSnapshot, hashPayload, signHash, randomToken, sha256 } from './services/crypto.js';
 import { generateDocumentPdf } from './services/pdf.js';
 import { signPdf } from './services/pdfSignature.js';
@@ -143,27 +142,36 @@ const DOCUMENT_TYPES = [
   }
 ];
 
-const DEMO_USERS = [
-  { username: 'admin', email: 'admin@gpmiraj.ac.in', password: 'Admin@12345', role: 'ADMIN', department: 'Administration', fullName: 'Institute Administrator' },
-  { username: 'hod.cse', email: 'hod.cse@gpmiraj.ac.in', password: 'Hod@12345', role: 'HOD', department: 'Computer Engineering', fullName: 'HOD Computer Engineering' },
-  { username: 'hod.mech', email: 'hod.mech@gpmiraj.ac.in', password: 'Hod@12345', role: 'HOD', department: 'Mechanical Engineering', fullName: 'HOD Mechanical Engineering' },
-  { username: 'hod_civil', email: 'hod_civil@gpmiraj.ac.in', password: 'Hod@12345', role: 'HOD', department: 'Civil Engineering', fullName: 'HOD Civil Engineering' },
-  { username: 'hod_mech', email: 'hod_mech@gpmiraj.ac.in', password: 'Hod@12345', role: 'HOD', department: 'Mechanical Engineering', fullName: 'HOD Mechanical Engineering' },
-  { username: 'hod_comp', email: 'hod_comp@gpmiraj.ac.in', password: 'Hod@12345', role: 'HOD', department: 'Computer Engineering', fullName: 'HOD Computer Engineering' },
-  { username: 'hod_med', email: 'hod_med@gpmiraj.ac.in', password: 'Hod@12345', role: 'HOD', department: 'Medical Electronics', fullName: 'HOD Medical Electronics' },
-  { username: 'hod_poly', email: 'hod_poly@gpmiraj.ac.in', password: 'Hod@12345', role: 'HOD', department: 'Polymer Technology', fullName: 'HOD Polymer Technology' }
-];
+const getDemoUsers = () => {
+  const adminPassword = process.env.SEED_ADMIN_PASSWORD || 'Admin@12345';
+  const hodPassword = process.env.SEED_HOD_PASSWORD || 'Hod@12345';
+  return [
+    { username: 'admin', email: 'admin@gpmiraj.ac.in', password: adminPassword, role: 'ADMIN', department: 'Administration', fullName: 'Institute Administrator' },
+    { username: 'hod_civil', email: 'hod_civil@gpmiraj.ac.in', password: hodPassword, role: 'HOD', department: 'Civil Engineering', fullName: 'HOD Civil Engineering' },
+    { username: 'hod_mech', email: 'hod_mech@gpmiraj.ac.in', password: hodPassword, role: 'HOD', department: 'Mechanical Engineering', fullName: 'HOD Mechanical Engineering' },
+    { username: 'hod_comp', email: 'hod_comp@gpmiraj.ac.in', password: hodPassword, role: 'HOD', department: 'Computer Engineering', fullName: 'HOD Computer Engineering' },
+    { username: 'hod_med', email: 'hod_med@gpmiraj.ac.in', password: hodPassword, role: 'HOD', department: 'Medical Electronics', fullName: 'HOD Medical Electronics' },
+    { username: 'hod_poly', email: 'hod_poly@gpmiraj.ac.in', password: hodPassword, role: 'HOD', department: 'Polymer Technology', fullName: 'HOD Polymer Technology' }
+  ];
+};
 
-const DEMO_STUDENTS = [
-  { username: 'sairaj', email: 'sairaj@gpmiraj.ac.in', password: 'Student@123', fullName: 'Sairaj Ghadage', enrollmentNo: '2103040', department: 'Computer Engineering', yearOfStudy: 'Third Year', academicYear: '2026-2027' },
-  { username: 'ananya', email: 'ananya@gpmiraj.ac.in', password: 'Student@123', fullName: 'Ananya Patil', enrollmentNo: '2103041', department: 'Computer Engineering', yearOfStudy: 'Third Year', academicYear: '2026-2027' },
-  { username: 'rohit', email: 'rohit@gpmiraj.ac.in', password: 'Student@123', fullName: 'Rohit Jadhav', enrollmentNo: '2205012', department: 'Mechanical Engineering', yearOfStudy: 'Second Year', academicYear: '2026-2027' }
-];
+export const ensureDocumentTypes = async ({ quiet = false, overwrite = false } = {}) => {
+  const log = quiet ? () => {} : (...args) => console.log(...args);
+  for (const type of DOCUMENT_TYPES) {
+    if (overwrite) {
+      await DocumentType.findOneAndUpdate({ code: type.code }, type, { upsert: true, new: true, setDefaultsOnInsert: true });
+    } else {
+      await DocumentType.updateOne({ code: type.code }, { $setOnInsert: type }, { upsert: true });
+    }
+  }
+  log(`[seed] ${DOCUMENT_TYPES.length} document types ready`);
+};
 
 export const ensureDemoUsers = async ({ quiet = false } = {}) => {
   const log = quiet ? () => {} : (...args) => console.log(...args);
+  const demoUsers = getDemoUsers();
 
-  for (const demo of DEMO_USERS) {
+  for (const demo of demoUsers) {
     const exists = await User.findOne({ username: demo.username }).select('_id').lean();
     if (!exists) {
       const user = new User({
@@ -183,67 +191,46 @@ export const ensureDemoUsers = async ({ quiet = false } = {}) => {
       }
     }
   }
-  log(`[seed] ${DEMO_USERS.length} staff accounts ready`);
+  log(`[seed] ${demoUsers.length} staff accounts ready`);
 };
 
-export const seedData = async ({ quiet = false } = {}) => {
+export const seedData = async ({ quiet = false, withSampleApplications = true } = {}) => {
   const log = quiet ? () => {} : (...args) => console.log(...args);
 
-  for (const type of DOCUMENT_TYPES) {
-    await DocumentType.findOneAndUpdate({ code: type.code }, type, { upsert: true, new: true, setDefaultsOnInsert: true });
-  }
-  log(`[seed] ${DOCUMENT_TYPES.length} document types ready`);
-
+  await ensureDocumentTypes({ quiet, overwrite: true });
   await ensureDemoUsers({ quiet });
 
-  for (const demo of DEMO_STUDENTS) {
-    let user = await User.findOne({ username: demo.username });
-    if (!user) {
-      user = new User({ username: demo.username, email: demo.email, role: 'STUDENT', department: demo.department });
-      await user.setPassword(demo.password);
-      await user.save();
-    }
-    const hasProfile = await StudentProfile.findOne({ user: user._id });
-    if (!hasProfile) {
-      await StudentProfile.create({
-        user: user._id,
-        enrollmentNo: demo.enrollmentNo,
-        fullName: demo.fullName,
-        department: demo.department,
-        yearOfStudy: demo.yearOfStudy,
-        academicYear: demo.academicYear,
-        contactNo: '9000000000'
-      });
-    }
-  }
-  log(`[seed] ${DEMO_STUDENTS.length} student accounts ready`);
+  const studentRes = await seedApprovedStudentsFromRows(DEMO_CSV_STUDENTS);
+  log(`[seed] ${studentRes.pickedCount} mixed-year CSV students ready (${studentRes.created} created)`);
 
-  // One pending application and one issued document so both the review queue
-  // and the public verification demo work out of the box.
-  const sai = await User.findOne({ username: 'sairaj' });
-  const ananya = await User.findOne({ username: 'ananya' });
-  const hodCse = await User.findOne({ username: 'hod.cse' });
+  if (!withSampleApplications) return;
+
+  // One pending application and one issued document so tests and verification
+  // work cleanly on a fresh test/in-memory database.
+  const studentOne = await User.findOne({ username: 'gauri.dilip.sutar.0031' });
+  const studentTwo = await User.findOne({ username: 'komal.dattatray.phulari.0041' });
+  const hodComp = await User.findOne({ username: 'hod_comp' });
   const bonafide = await DocumentType.findOne({ code: 'bonafide' });
   const character = await DocumentType.findOne({ code: 'character' });
   const year = new Date().getFullYear();
 
-  if (sai && bonafide) {
-    const existing = await Application.findOne({ student: sai._id, status: 'PENDING' });
+  if (studentOne && bonafide) {
+    const existing = await Application.findOne({ student: studentOne._id, status: 'PENDING' });
     if (!existing) {
       const seq = await nextSequence(`APP-${year}`, () => Application.countDocuments({ applicationNo: new RegExp(`^APP-${year}-`) }));
       await Application.create({
         applicationNo: `APP-${year}-${String(seq).padStart(4, '0')}`,
-        student: sai._id,
+        student: studentOne._id,
         documentType: bonafide._id,
         documentTypeCode: bonafide.code,
         documentTypeName: bonafide.name,
         profileSnapshot: {
-          fullName: 'Sairaj Ghadage',
-          enrollmentNo: '2103040',
+          fullName: 'Gauri Dilip Sutar',
+          enrollmentNo: '26210240031',
           department: 'Computer Engineering',
-          yearOfStudy: 'Third Year',
+          yearOfStudy: 'First Year',
           academicYear: '2026-2027',
-          contactNo: '9000000000'
+          contactNo: '9000000381'
         },
         formData: { purpose: 'MahaDBT Scholarship' },
         status: 'PENDING',
@@ -254,41 +241,41 @@ export const seedData = async ({ quiet = false } = {}) => {
           reasons: [],
           analyzedAt: new Date()
         },
-        timeline: [{ status: 'PENDING', by: 'sairaj', note: 'Submitted for review' }]
+        timeline: [{ status: 'PENDING', by: 'gauri.dilip.sutar.0031', note: 'Submitted for review' }]
       });
       log('[seed] one pending application created for the demo queue');
     }
   }
 
   const demoDocNo = `CHAR/${year}/0001`;
-  if (ananya && hodCse && character && !(await IssuedDocument.findOne({ documentNumber: demoDocNo }))) {
+  if (studentTwo && hodComp && character && !(await IssuedDocument.findOne({ documentNumber: demoDocNo }))) {
     const seq = await nextSequence(`APP-${year}`, () => Application.countDocuments({ applicationNo: new RegExp(`^APP-${year}-`) }));
     const issueDate = new Date();
     const app = await Application.create({
       applicationNo: `APP-${year}-${String(seq).padStart(4, '0')}`,
-      student: ananya._id,
+      student: studentTwo._id,
       documentType: character._id,
       documentTypeCode: character.code,
       documentTypeName: character.name,
       profileSnapshot: {
-        fullName: 'Ananya Patil',
-        enrollmentNo: '2103041',
+        fullName: 'Komal Dattatray Phulari',
+        enrollmentNo: '24210240041',
         department: 'Computer Engineering',
         yearOfStudy: 'Third Year',
         academicYear: '2026-2027',
-        contactNo: '9000000000'
+        contactNo: '9000000041'
       },
       formData: { periodFrom: '2024-07-01', conduct: 'Excellent' },
       status: 'APPROVED',
       submittedAt: new Date(issueDate.getTime() - 3600000),
       decidedAt: issueDate,
-      decidedBy: hodCse._id,
-      decidedByName: `${hodCse.username} (${hodCse.role})`,
+      decidedBy: hodComp._id,
+      decidedByName: `${hodComp.username} (${hodComp.role})`,
       remarks: 'Verified against department records. Approved.',
       ai: { score: 0, level: 'LOW', reasons: [], analyzedAt: issueDate },
       timeline: [
-        { status: 'PENDING', by: 'ananya', note: 'Submitted for review' },
-        { status: 'APPROVED', by: 'hod.cse', note: 'Verified against department records. Approved.' }
+        { status: 'PENDING', by: 'komal.dattatray.phulari.0041', note: 'Submitted for review' },
+        { status: 'APPROVED', by: 'hod_comp', note: 'Verified against department records. Approved.' }
       ]
     });
 
@@ -303,7 +290,7 @@ export const seedData = async ({ quiet = false } = {}) => {
       expiresAt: character.validityDays > 0 ? new Date(issueDate.getTime() + character.validityDays * 86400000) : null,
       isValid: true
     });
-    issued.snapshot = buildSnapshot({ application: app, issued, documentType: character, approver: hodCse });
+    issued.snapshot = buildSnapshot({ application: app, issued, documentType: character, approver: hodComp });
     issued.documentHash = hashPayload(issued.snapshot);
 
     try {
@@ -341,34 +328,67 @@ export const seedData = async ({ quiet = false } = {}) => {
   }
 };
 
-export const GP_MIRAJ_SEED_KEY = 'SEED_V2_GP_MIRAJ';
+export const GP_MIRAJ_SEED_KEY = 'SEED_V3_MIXED_50_APPROVED';
+const LOCK_KEY = 'SEED_V3_LOCK';
+const LOCK_TTL_MS = 25000;
 
+const acquireSeedLock = async () => {
+  const expiresAt = Date.now() + LOCK_TTL_MS;
+  try {
+    await Counter.create({ _id: LOCK_KEY, seq: expiresAt });
+    return true;
+  } catch (err) {
+    if (err?.code !== 11000) throw err;
+  }
+  // Recover automatically if a previous cold start died holding an expired lease.
+  const stolen = await Counter.findOneAndUpdate(
+    { _id: LOCK_KEY, seq: { $lt: Date.now() } },
+    { $set: { seq: expiresAt } },
+    { new: true }
+  );
+  return Boolean(stolen);
+};
+
+/**
+ * One-time atomic database migration: removes old student/pending data and seeds
+ * 50 directly approved mixed-year students (3 Y1 + 3 Y2 + 4 Y3 per department).
+ */
 export const ensureGpMirajSeed = async ({ quiet = false } = {}) => {
-  const users = await User.estimatedDocumentCount();
-  if (users === 0) {
-    await seedData({ quiet });
-  } else {
-    await ensureDemoUsers({ quiet });
+  const alreadyMigrated = Boolean(await Counter.exists({ _id: GP_MIRAJ_SEED_KEY })) && (await User.estimatedDocumentCount()) > 0;
+  if (alreadyMigrated) return;
+
+  const lockAcquired = await acquireSeedLock();
+  if (!lockAcquired) {
+    for (let i = 0; i < 30; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      if (await Counter.exists({ _id: GP_MIRAJ_SEED_KEY }) && (await User.estimatedDocumentCount()) > 0) return;
+    }
+    throw new Error('Database initialization in progress; retry shortly.');
   }
 
-  const seededMarker = await Counter.exists({ _id: GP_MIRAJ_SEED_KEY });
-  if (!seededMarker) {
-    await seedRegistrationsFromRows(DEMO_REGISTRATIONS);
+  try {
+    if (await Counter.exists({ _id: GP_MIRAJ_SEED_KEY }) && (await User.estimatedDocumentCount()) > 0) return;
+    await purgeOldStudentData();
+    await ensureDocumentTypes({ quiet, overwrite: false });
+    await ensureDemoUsers({ quiet });
+    await seedApprovedStudentsFromRows(DEMO_CSV_STUDENTS);
     await Counter.updateOne(
       { _id: GP_MIRAJ_SEED_KEY },
       { $setOnInsert: { seq: 1 } },
       { upsert: true }
     );
+  } finally {
+    await Counter.deleteOne({ _id: LOCK_KEY }).catch(() => {});
   }
 };
 
 const run = async () => {
   await connectDB();
-  await seedData();
+  await ensureGpMirajSeed();
   console.log(`\nDemo sign-ins (institution: ${env.institution.name})`);
   console.log('  Admin    : admin    / Admin@12345');
   console.log('  HODs     : hod_civil, hod_mech, hod_comp, hod_med, hod_poly / Hod@12345');
-  console.log('  Student  : sairaj   / Student@123');
+  console.log('  Students : 50 active CSV students (e.g. gauri.dilip.sutar.0031) / Student@123');
   await mongoose.disconnect();
   process.exit(0);
 };

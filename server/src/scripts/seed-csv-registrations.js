@@ -1,17 +1,21 @@
-// Seed pending student registration requests (10 per department by default)
-// from a CSV export so every department HOD has realistic records to review.
-// Run: node server/src/scripts/seed-csv-registrations.js [path/to/students.csv]
+// Reset old student data and seed 50 mixed-year directly approved students
+// (3 First Year + 3 Second Year + 4 Third Year per department = 10 per dept) from CSV.
+// Run: node server/src/scripts/seed-csv-registrations.js [path/to/students.csv] [--reset]
 import fs from 'node:fs/promises';
 import '../config/env.js';
 import { connectDB, stopDB } from '../config/db.js';
-import RegistrationRequest from '../models/RegistrationRequest.js';
-import { ensureDemoUsers } from '../seed.js';
-import { parseCsv, seedRegistrationsFromRows } from '../services/seedRegistrations.js';
+import Counter from '../models/Counter.js';
+import StudentProfile from '../models/StudentProfile.js';
+import { ensureDemoUsers, ensureDocumentTypes, GP_MIRAJ_SEED_KEY } from '../seed.js';
+import { parseCsv, purgeOldStudentData, seedApprovedStudentsFromRows } from '../services/seedRegistrations.js';
 
 const DEFAULT_CSV = process.env.SEED_CSV_PATH || 'c:\\Users\\Admin\\Downloads\\certiverify_students_500.csv';
 
 const run = async () => {
-  const csvPath = process.argv[2] || DEFAULT_CSV;
+  const args = process.argv.slice(2);
+  const reset = args.includes('--reset');
+  const csvPath = args.find((a) => !a.startsWith('--')) || DEFAULT_CSV;
+
   try {
     await fs.access(csvPath);
   } catch {
@@ -25,18 +29,31 @@ const run = async () => {
   }
 
   await connectDB();
-  await ensureDemoUsers({ quiet: true });
+  if (reset) {
+    const purged = await purgeOldStudentData();
+    console.log('[seed:csv] Purged old student data:', purged);
+  }
 
-  const result = await seedRegistrationsFromRows(allRows);
-  const queueCounts = await RegistrationRequest.aggregate([
-    { $match: { status: 'PENDING_APPROVAL' } },
-    { $group: { _id: '$department', count: { $sum: 1 } } },
-    { $sort: { _id: 1 } }
+  await ensureDocumentTypes({ quiet: true, overwrite: false });
+  await ensureDemoUsers({ quiet: true });
+  const result = await seedApprovedStudentsFromRows(allRows);
+
+  if (reset) {
+    await Counter.updateOne(
+      { _id: GP_MIRAJ_SEED_KEY },
+      { $setOnInsert: { seq: 1 } },
+      { upsert: true }
+    );
+  }
+
+  const studentCounts = await StudentProfile.aggregate([
+    { $group: { _id: { department: '$department', yearOfStudy: '$yearOfStudy' }, count: { $sum: 1 } } },
+    { $sort: { '_id.department': 1, '_id.yearOfStudy': 1 } }
   ]);
 
-  console.log('[seed:csv] Selected rows per department:', result.counts);
-  console.log(`[seed:csv] Created: ${result.created}, Skipped existing: ${result.skipped}`);
-  console.log('[seed:csv] Pending approval counts in DB:', queueCounts);
+  console.log('[seed:csv] Selected mixed rows per department:', result.counts);
+  console.log(`[seed:csv] Created directly approved: ${result.created}, Skipped existing: ${result.skipped}`);
+  console.log('[seed:csv] Active StudentProfile counts in DB:', studentCounts);
 
   await stopDB();
 };

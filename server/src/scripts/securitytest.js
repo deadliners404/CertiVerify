@@ -63,8 +63,8 @@ const run = async () => {
   };
 
   const adminLogin = await signIn('admin', 'Admin@12345');
-  const hodLogin = await signIn('hod.cse', 'Hod@12345');
-  const studentLogin = await signIn('sairaj', 'Student@123');
+  const hodLogin = await signIn('hod_comp', 'Hod@12345');
+  const studentLogin = await signIn('gauri.dilip.sutar.0031', 'Student@123');
   const adminApi = adminLogin.api;
   const adminId = adminLogin.body.user.id;
 
@@ -264,7 +264,7 @@ const run = async () => {
   const editProfileRes = await studentLogin.api('/api/auth/profile', {
     method: 'PUT',
     body: {
-      fullName: 'Sairaj Updated',
+      fullName: 'Gauri Updated',
       contactNo: '9876543210',
       role: 'ADMIN',
       department: 'Administration'
@@ -275,7 +275,7 @@ const run = async () => {
   // Restore seeded student details so downstream E2E smoke test stays unchanged.
   await studentLogin.api('/api/auth/profile', {
     method: 'PUT',
-    body: { fullName: 'Sairaj Ghadage', contactNo: '9000000000' }
+    body: { fullName: 'Gauri Dilip Sutar', contactNo: '9000000381' }
   });
   check(
     'profile editing and photo upload validate magic bytes, block role tampering, and serve/remove cleanly',
@@ -288,7 +288,7 @@ const run = async () => {
       editProfileRes.status === 200 &&
       editProfileRes.body?.user?.role === 'STUDENT' &&
       editProfileRes.body?.user?.department === 'Computer Engineering' &&
-      editProfileRes.body?.user?.fullName === 'Sairaj Updated' &&
+      editProfileRes.body?.user?.fullName === 'Gauri Updated' &&
       delPhotoRes.status === 200 &&
       delPhotoRes.body?.user?.hasPhoto === false &&
       missingPhotoAfterDel.status === 404

@@ -375,10 +375,10 @@ export const previewDocumentType = async (req, res, next) => {
     const pdf = await generateDocumentPdf({
       application: {
         profileSnapshot: {
-          fullName: 'Sairaj Ghadage',
-          enrollmentNo: '2103040',
+          fullName: 'Gauri Dilip Sutar',
+          enrollmentNo: '26210240031',
           department: 'Computer Engineering',
-          yearOfStudy: 'Third Year',
+          yearOfStudy: 'First Year',
           academicYear: '2026-2027'
         },
         formData

@@ -166,6 +166,7 @@ export const updateApplication = async (req, res, next) => {
       return res.status(400).json({ message: 'Only draft applications can be edited.' });
     }
     application.formData = { ...application.formData, ...req.validated.body.formData };
+    application.markModified('formData');
     await application.save();
     return res.json({ application });
   } catch (err) {
@@ -249,6 +250,9 @@ export const submitApplication = async (req, res, next) => {
     if (application.status !== 'DRAFT') return res.status(400).json({ message: 'This application is already submitted.' });
 
     const documentType = await DocumentType.findById(application.documentType);
+    if (!documentType || !documentType.isActive) {
+      return res.status(400).json({ message: 'This document type is no longer available.' });
+    }
     const attachments = await Attachment.find({ application: application._id }).select('requirementKey');
 
     const missingFields = (documentType.formFields || [])

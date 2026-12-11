@@ -57,9 +57,17 @@ const run = async () => {
   const bad = await call('/api/auth/login', { method: 'POST', body: { identifier: 'sairaj', password: 'wrong' } });
   check('wrong password rejected', bad.status === 401);
 
-  // public document types & seeded demo certificate
+  // public document types, official departments & seeded demo certificate
   const types = await call('/api/public/document-types');
   check('four document types seeded', types.status === 200 && types.body.length === 4, `${types.body?.length} types`);
+
+  const depts = await call('/api/auth/departments');
+  const expectedDepts = ['Civil Engineering', 'Mechanical Engineering', 'Computer Engineering', 'Medical Electronics', 'Polymer Technology'];
+  check(
+    'five official GP Miraj departments configured',
+    depts.status === 200 && Array.isArray(depts.body) && depts.body.length === 5 && expectedDepts.every((d) => depts.body.includes(d)),
+    Array.isArray(depts.body) ? depts.body.join(', ') : `status ${depts.status}`
+  );
 
   const demoNo = `CHAR/${new Date().getFullYear()}/0001`;
   const seededVerify = await call(`/api/public/verify/${encodeURIComponent(demoNo)}`);
@@ -69,6 +77,20 @@ const run = async () => {
   const created = await callAs('/api/student/applications', { method: 'POST', body: { documentTypeCode: 'character', formData: { periodFrom: '2024-07-01', conduct: 'Good' } } });
   check('application created as draft', created.status === 201 && created.body.application?.status === 'DRAFT', created.body?.message || '');
   const appId = created.body?.application?._id;
+
+  // edit saved draft before submitting
+  const edited = await callAs(`/api/student/applications/${appId}`, {
+    method: 'PATCH',
+    body: { formData: { periodFrom: '2024-06-15', conduct: 'Excellent' } }
+  });
+  const loadedDraft = await callAs(`/api/student/applications/${appId}`);
+  check(
+    'draft application can be edited and reloaded before submit',
+    edited.status === 200 &&
+      loadedDraft.status === 200 &&
+      loadedDraft.body.application?.status === 'DRAFT' &&
+      loadedDraft.body.application?.formData?.conduct === 'Excellent'
+  );
 
   // upload attachment
   const form = new FormData();
@@ -164,6 +186,23 @@ const run = async () => {
 
   const aiStatus = await call('/api/ai/status');
   check('AI status endpoint', aiStatus.status === 200 && aiStatus.body.local?.riskScoring === true);
+
+  const hodAccounts = [
+    ['hod_civil', 'Civil Engineering'],
+    ['hod_mech', 'Mechanical Engineering'],
+    ['hod_comp', 'Computer Engineering'],
+    ['hod_med', 'Medical Electronics'],
+    ['hod_poly', 'Polymer Technology']
+  ];
+  const hodChecks = await Promise.all(
+    hodAccounts.map(async ([username, dept]) => {
+      const res = await signIn(username, 'Hod@12345');
+      if (res.status !== 200 || res.body.user?.department !== dept) return false;
+      const regs = await res.api('/api/staff/registrations');
+      return regs.status === 200 && Array.isArray(regs.body?.items) && regs.body.items.every((item) => item.department === dept);
+    })
+  );
+  check('all five department HOD accounts sign in and see scoped registrations', hodChecks.every(Boolean));
 
   server.close();
   await stopDB();

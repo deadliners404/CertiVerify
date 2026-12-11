@@ -17,10 +17,11 @@ const SIZES = {
   lg: 'h-11 px-5 text-sm gap-2 rounded-xl'
 };
 
-export const Button = ({ variant = 'primary', size = 'md', loading, icon: Icon, children, className = '', ...props }) => (
+export const Button = ({ variant = 'primary', size = 'md', loading, icon: Icon, children, className = '', disabled, type = 'button', ...props }) => (
   <button
+    type={type}
     className={`inline-flex items-center justify-center font-semibold transition-all duration-200 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 ${VARIANTS[variant]} ${SIZES[size]} ${className}`}
-    disabled={loading || props.disabled}
+    disabled={loading || disabled}
     {...props}
   >
     {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : Icon ? <Icon className="h-4 w-4 shrink-0" /> : null}

@@ -8,6 +8,7 @@
     "dev": "node --watch src/index.js",
     "start": "node src/index.js",
     "seed": "node src/seed.js",
+    "seed:registrations": "node src/scripts/seed-csv-registrations.js",
     "keys": "node src/scripts/generate-keys.js",
     "test:approve": "node src/scripts/approve-scenarios.js",
     "doctor": "node src/scripts/check-env.js",

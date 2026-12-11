@@ -20,9 +20,9 @@
   "baseline_samples": 240,
   "feedback_samples": 50,
   "total_samples": 290,
-  "cv_accuracy": 1.0,
-  "cv_f1": 1.0,
-  "trained_at": "2026-12-11T13:00:49.614865+00:00",
+  "cv_accuracy": 0.9862,
+  "cv_f1": 0.9852,
+  "trained_at": "2026-12-11T13:38:02.062883+00:00",
   "genuine_means": {
     "ela_mean": 3.3144,
     "ela_max": 13.1177,
@@ -34,7 +34,7 @@
     "has_editor_software": 0.0,
     "is_pdf": 0.4323,
     "pdf_revisions": 0.471,
-    "ocr_checked": 0.8194,
+    "ocr_checked": 0.8,
     "ocr_consistency": 0.9242
   },
   "fraud_means": {
@@ -48,22 +48,22 @@
     "has_editor_software": 0.5481,
     "is_pdf": 0.4444,
     "pdf_revisions": 1.4148,
-    "ocr_checked": 0.8519,
-    "ocr_consistency": 0.4374
+    "ocr_checked": 0.8148,
+    "ocr_consistency": 0.4744
   },
   "feature_importances": {
-    "ela_mean": 0.0277,
-    "ela_max": 0.1261,
-    "ela_block_cv": 0.1522,
-    "noise_cv": 0.0681,
-    "edge_density": 0.0112,
-    "low_resolution": 0.0136,
-    "aspect_ratio": 0.0159,
-    "has_editor_software": 0.1092,
-    "is_pdf": 0.0083,
-    "pdf_revisions": 0.0604,
-    "ocr_checked": 0.0029,
-    "ocr_consistency": 0.4044
+    "ela_mean": 0.0298,
+    "ela_max": 0.1113,
+    "ela_block_cv": 0.1829,
+    "noise_cv": 0.0904,
+    "edge_density": 0.026,
+    "low_resolution": 0.0101,
+    "aspect_ratio": 0.0217,
+    "has_editor_software": 0.126,
+    "is_pdf": 0.0081,
+    "pdf_revisions": 0.0548,
+    "ocr_checked": 0.0035,
+    "ocr_consistency": 0.3354
   },
   "serverless_mode": false
 }

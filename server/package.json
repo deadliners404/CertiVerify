@@ -9,6 +9,7 @@
     "start": "node src/index.js",
     "seed": "node src/seed.js",
     "seed:registrations": "node src/scripts/seed-csv-registrations.js",
+    "seed:ml": "node src/scripts/seed-ml-applications.js",
     "keys": "node src/scripts/generate-keys.js",
     "test:approve": "node src/scripts/approve-scenarios.js",
     "doctor": "node src/scripts/check-env.js",

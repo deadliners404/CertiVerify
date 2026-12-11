@@ -214,24 +214,45 @@ export const classifyTopicWithPython = async (question) => {
   }
 };
 
-export const recordMlFeedbackSample = async ({ application, label, source = 'reviewer_decision', recordedBy = null, note = '' }) => {
+export const buildMlSamplePayload = ({
+  application,
+  label,
+  source = 'reviewer_decision',
+  recordedBy = null,
+  note = ''
+}) => {
   const features = application?.ai?.ml?.features;
   if (!application?._id || !features || typeof features !== 'object') return null;
 
+  return {
+    application: application._id,
+    applicationNo: application.applicationNo || String(application._id),
+    documentTypeCode: application.documentTypeCode || '',
+    features,
+    label: Number(label) === 1 ? 1 : 0,
+    source,
+    recordedBy,
+    note: String(note || '').slice(0, 300)
+  };
+};
+
+export const recordMlFeedbackSample = async ({
+  application,
+  label,
+  source = 'reviewer_decision',
+  recordedBy = null,
+  note = '',
+  retrain = true
+}) => {
+  const doc = buildMlSamplePayload({ application, label, source, recordedBy, note });
+  if (!doc) return null;
+
   await MlSample.findOneAndUpdate(
     { application: application._id },
-    {
-      application: application._id,
-      applicationNo: application.applicationNo || String(application._id),
-      documentTypeCode: application.documentTypeCode || '',
-      features,
-      label: Number(label) === 1 ? 1 : 0,
-      source,
-      recordedBy,
-      note: String(note || '').slice(0, 300)
-    },
+    doc,
     { upsert: true, new: true }
   );
 
+  if (!retrain) return { synced: false, deferred: true };
   return syncAndRetrainPythonMl();
 };

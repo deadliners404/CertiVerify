@@ -4,6 +4,7 @@ import { ensureSigningKeys } from '../server/src/services/crypto.js';
 import { createApp } from '../server/src/app.js';
 import Counter from '../server/src/models/Counter.js';
 import { ensureGpMirajSeed, GP_MIRAJ_SEED_KEY } from '../server/src/seed.js';
+import { ensureMlTrainingSeed, ML_TRAINING_SEED_KEY } from '../server/src/services/seedMlTraining.js';
 
 let app = null;
 let dbPromise = null;
@@ -33,6 +34,17 @@ const ensureDb = async () => {
         const seeded = Boolean(await Counter.exists({ _id: GP_MIRAJ_SEED_KEY }));
         if (!seeded) {
           await ensureGpMirajSeed({ quiet: true });
+        }
+        const mlSeeded = Boolean(await Counter.exists({ _id: ML_TRAINING_SEED_KEY }));
+        if (!mlSeeded) {
+          await ensureMlTrainingSeed({
+            quiet: true,
+            fastServerlessOcr: true,
+            deferPdfBytes: false,
+            maxPreSignedPdfs: 5
+          }).catch((err) => {
+            console.warn('[init] ML training seed skipped:', err.message);
+          });
         }
         initialized = true;
       }

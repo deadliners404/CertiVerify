@@ -64,8 +64,18 @@ const findDuplicates = async (application, attachment, phash) => {
   return matches;
 };
 
-export const analyzeApplication = async (application) => {
-  const attachments = await Attachment.find({ application: application._id }).select('+data');
+const persistAttachmentUpdates = async (attachment, fields) => {
+  Object.assign(attachment, fields);
+  if (typeof attachment.save === 'function') {
+    await attachment.save();
+  } else if (attachment._id) {
+    await Attachment.updateOne({ _id: attachment._id }, { $set: fields });
+  }
+};
+
+export const analyzeApplication = async (application, options = {}) => {
+  const { skipCloudAi = false, skipNodeOcr = false, syncIfStale = true, attachments: preloadedAttachments = null } = options;
+  const attachments = preloadedAttachments || (await Attachment.find({ application: application._id }).select('+data'));
   const reasons = [];
 
   const duplicates = { checked: attachments.length, found: [], crossStudent: [] };
@@ -94,7 +104,8 @@ export const analyzeApplication = async (application) => {
       expected: {
         fullName: application.profileSnapshot?.fullName,
         enrollmentNo: application.profileSnapshot?.enrollmentNo
-      }
+      },
+      syncIfStale
     });
 
     let phash = attachment.phash;
@@ -102,8 +113,7 @@ export const analyzeApplication = async (application) => {
       pythonUsed = true;
       if (!phash && py.fraud?.phash) {
         phash = py.fraud.phash;
-        attachment.phash = phash;
-        await attachment.save();
+        await persistAttachmentUpdates(attachment, { phash });
       }
     } else {
       pythonOfflineReason = py.reason || 'Python AI service unreachable';
@@ -112,8 +122,7 @@ export const analyzeApplication = async (application) => {
     if (!phash && attachment.contentType.startsWith('image/')) {
       phash = await computePhash(attachment.data);
       if (phash) {
-        attachment.phash = phash;
-        await attachment.save();
+        await persistAttachmentUpdates(attachment, { phash });
       }
     }
 
@@ -131,15 +140,13 @@ export const analyzeApplication = async (application) => {
     if (!text && py.available && py.ocr?.ocr_available && py.ocr.extracted_text) {
       text = py.ocr.extracted_text;
       confidence = py.ocr.ocr_confidence ?? null;
-      attachment.ocrText = text;
-      await attachment.save();
-    } else if (!text) {
+      await persistAttachmentUpdates(attachment, { ocrText: text });
+    } else if (!text && !skipNodeOcr) {
       const nodeOcr = await runOcr(attachment.data, attachment.contentType);
       if (nodeOcr.available) {
         text = nodeOcr.text;
         confidence = nodeOcr.confidence;
-        attachment.ocrText = text;
-        await attachment.save();
+        await persistAttachmentUpdates(attachment, { ocrText: text });
       } else {
         ocrFiles.push({
           name: attachment.originalName,
@@ -179,7 +186,8 @@ export const analyzeApplication = async (application) => {
           filename: attachment.originalName,
           contentType: attachment.contentType,
           expected: application.profileSnapshot,
-          ocrConsistencyOverride: consistencyOverride
+          ocrConsistencyOverride: consistencyOverride,
+          syncIfStale
         });
         if (refreshed.available && refreshed.fraud) {
           pyFraud = refreshed.fraud;
@@ -314,9 +322,9 @@ export const analyzeApplication = async (application) => {
     });
   }
 
-  let cloud = { used: false, reason: 'Cloud AI disabled.' };
+  let cloud = { used: false, reason: skipCloudAi ? 'Skipped in batch analysis.' : 'Cloud AI disabled.' };
   const combinedOcrText = attachments.map((a) => a.ocrText).filter(Boolean).join('\n\n');
-  if (ocr.available && combinedOcrText) {
+  if (!skipCloudAi && ocr.available && combinedOcrText) {
     cloud = await analyzeWithCloud({
       ocrText: combinedOcrText,
       declared: application.profileSnapshot

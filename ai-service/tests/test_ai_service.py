@@ -1,6 +1,8 @@
 import asyncio
 import io
 import json
+import os
+import tempfile
 import unittest
 from uuid import uuid4
 
@@ -194,28 +196,38 @@ class TestPythonAiService(unittest.TestCase):
         self.assertEqual(body["topic"], "time")
 
     def test_retrain_with_feedback_samples(self):
-        code, data = _post_json(
-            "/api/ml/retrain",
-            {
-                "use_existing_feedback": False,
-                "feedback_samples": [
-                    {
-                        "features": {"ela_mean": 4.2, "ela_max": 18.0, "ela_block_cv": 0.28, "noise_cv": 0.45, "ocr_checked": 1.0, "ocr_consistency": 1.0},
-                        "label": 0,
-                    },
-                    {
-                        "features": {"ela_mean": 22.0, "ela_max": 95.0, "ela_block_cv": 1.9, "noise_cv": 3.1, "has_editor_software": 1.0, "ocr_checked": 1.0, "ocr_consistency": 0.1},
-                        "label": 1,
-                    },
-                ],
-            },
-        )
-        self.assertEqual(code, 200, data)
-        self.assertEqual(data["feedback_samples"], 2)
-        self.assertEqual(data["total_samples"], 242)
+        import app.ml.predictor as predictor_mod
 
-        # Reset back to clean baseline artifact
-        _post_json("/api/ml/retrain", {"use_existing_feedback": False, "feedback_samples": []})
+        prev_dir = os.environ.get("AI_ARTIFACTS_DIR")
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            os.environ["AI_ARTIFACTS_DIR"] = tmp_dir
+            predictor_mod._BUNDLE = None
+            try:
+                code, data = _post_json(
+                    "/api/ml/retrain",
+                    {
+                        "use_existing_feedback": False,
+                        "feedback_samples": [
+                            {
+                                "features": {"ela_mean": 4.2, "ela_max": 18.0, "ela_block_cv": 0.28, "noise_cv": 0.45, "ocr_checked": 1.0, "ocr_consistency": 1.0},
+                                "label": 0,
+                            },
+                            {
+                                "features": {"ela_mean": 22.0, "ela_max": 95.0, "ela_block_cv": 1.9, "noise_cv": 3.1, "has_editor_software": 1.0, "ocr_checked": 1.0, "ocr_consistency": 0.1},
+                                "label": 1,
+                            },
+                        ],
+                    },
+                )
+                self.assertEqual(code, 200, data)
+                self.assertEqual(data["feedback_samples"], 2)
+                self.assertEqual(data["total_samples"], 242)
+            finally:
+                if prev_dir is None:
+                    os.environ.pop("AI_ARTIFACTS_DIR", None)
+                else:
+                    os.environ["AI_ARTIFACTS_DIR"] = prev_dir
+                predictor_mod._BUNDLE = None
 
 
 if __name__ == "__main__":

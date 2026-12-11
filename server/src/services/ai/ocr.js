@@ -5,6 +5,13 @@ import env from '../../config/env.js';
 // an image is passed straight through.
 
 let workerPromise = null;
+let recognizeLock = Promise.resolve();
+
+const serializeRecognize = (fn) => {
+  const next = recognizeLock.then(fn, fn);
+  recognizeLock = next.catch(() => {});
+  return next;
+};
 
 const loadTesseract = async () => {
   try {
@@ -147,7 +154,9 @@ export const runOcr = async (buffer, contentType = '') => {
 
   for (const page of images.pages) {
     try {
-      const { data } = await withTimeout(worker.recognize(page), OCR_TIMEOUT_MS, 'OCR');
+      const { data } = await serializeRecognize(() =>
+        withTimeout(worker.recognize(page), OCR_TIMEOUT_MS, 'OCR')
+      );
       texts.push((data.text || '').trim());
       confidences.push(Number(data.confidence) || 0);
     } catch (err) {
@@ -156,7 +165,9 @@ export const runOcr = async (buffer, contentType = '') => {
       await resetWorker();
       try {
         worker = await getWorker({ fresh: true });
-        const { data } = await withTimeout(worker.recognize(page), OCR_TIMEOUT_MS, 'OCR');
+        const { data } = await serializeRecognize(() =>
+          withTimeout(worker.recognize(page), OCR_TIMEOUT_MS, 'OCR')
+        );
         texts.push((data.text || '').trim());
         confidences.push(Number(data.confidence) || 0);
       } catch (retryErr) {

@@ -99,6 +99,10 @@ const run = async () => {
     method: 'POST',
     body: { username: 'baddept2', email: 'baddept2@gpmiraj.ac.in', password: 'Password@123', role: 'HOD', department: 'Hogwarts' }
   });
+  const removedDept = await adminApi('/api/admin/users', {
+    method: 'POST',
+    body: { username: 'baddept3', email: 'baddept3@gpmiraj.ac.in', password: 'Password@123', role: 'HOD', department: 'Electrical Engineering' }
+  });
   const studentAdminDept = await adminApi('/api/admin/users', {
     method: 'POST',
     body: { username: 'badstud1', email: 'badstud1@gpmiraj.ac.in', password: 'Password@123', role: 'STUDENT', department: 'Administration' }
@@ -109,7 +113,7 @@ const run = async () => {
   });
   check(
     'department validation rejects empty/invalid/mismatch departments with 422',
-    emptyDept.status === 422 && invalidDept.status === 422 && studentAdminDept.status === 422 && patchBadDept.status === 422
+    emptyDept.status === 422 && invalidDept.status === 422 && removedDept.status === 422 && studentAdminDept.status === 422 && patchBadDept.status === 422
   );
 
   // 4. Admin self-deactivation & self-demotion -> 400

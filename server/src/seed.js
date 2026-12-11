@@ -142,9 +142,14 @@ const DOCUMENT_TYPES = [
 ];
 
 const DEMO_USERS = [
-  { username: 'admin', email: 'admin@gpmiraj.ac.in', password: 'Admin@12345', role: 'ADMIN', department: 'Administration' },
-  { username: 'hod.cse', email: 'hod.cse@gpmiraj.ac.in', password: 'Hod@12345', role: 'HOD', department: 'Computer Engineering' },
-  { username: 'hod.mech', email: 'hod.mech@gpmiraj.ac.in', password: 'Hod@12345', role: 'HOD', department: 'Mechanical Engineering' }
+  { username: 'admin', email: 'admin@gpmiraj.ac.in', password: 'Admin@12345', role: 'ADMIN', department: 'Administration', fullName: 'Institute Administrator' },
+  { username: 'hod.cse', email: 'hod.cse@gpmiraj.ac.in', password: 'Hod@12345', role: 'HOD', department: 'Computer Engineering', fullName: 'HOD Computer Engineering' },
+  { username: 'hod.mech', email: 'hod.mech@gpmiraj.ac.in', password: 'Hod@12345', role: 'HOD', department: 'Mechanical Engineering', fullName: 'HOD Mechanical Engineering' },
+  { username: 'hod_civil', email: 'hod_civil@gpmiraj.ac.in', password: 'Hod@12345', role: 'HOD', department: 'Civil Engineering', fullName: 'HOD Civil Engineering' },
+  { username: 'hod_mech', email: 'hod_mech@gpmiraj.ac.in', password: 'Hod@12345', role: 'HOD', department: 'Mechanical Engineering', fullName: 'HOD Mechanical Engineering' },
+  { username: 'hod_comp', email: 'hod_comp@gpmiraj.ac.in', password: 'Hod@12345', role: 'HOD', department: 'Computer Engineering', fullName: 'HOD Computer Engineering' },
+  { username: 'hod_med', email: 'hod_med@gpmiraj.ac.in', password: 'Hod@12345', role: 'HOD', department: 'Medical Electronics', fullName: 'HOD Medical Electronics' },
+  { username: 'hod_poly', email: 'hod_poly@gpmiraj.ac.in', password: 'Hod@12345', role: 'HOD', department: 'Polymer Technology', fullName: 'HOD Polymer Technology' }
 ];
 
 const DEMO_STUDENTS = [
@@ -164,7 +169,15 @@ export const seedData = async ({ quiet = false } = {}) => {
   for (const demo of DEMO_USERS) {
     const exists = await User.findOne({ username: demo.username });
     if (!exists) {
-      const user = new User({ username: demo.username, email: demo.email, role: demo.role, department: demo.department });
+      const user = new User({
+        username: demo.username,
+        email: demo.email,
+        role: demo.role,
+        department: demo.department,
+        fullName: demo.fullName || '',
+        isActive: true,
+        status: 'ACTIVE'
+      });
       await user.setPassword(demo.password);
       await user.save();
     }
@@ -321,7 +334,7 @@ const run = async () => {
   await seedData();
   console.log(`\nDemo sign-ins (institution: ${env.institution.name})`);
   console.log('  Admin    : admin    / Admin@12345');
-  console.log('  HOD (CSE): hod.cse  / Hod@12345');
+  console.log('  HODs     : hod_civil, hod_mech, hod_comp, hod_med, hod_poly / Hod@12345');
   console.log('  Student  : sairaj   / Student@123');
   await mongoose.disconnect();
   process.exit(0);

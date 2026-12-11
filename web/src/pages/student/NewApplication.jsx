@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  Check, ChevronRight, Upload, FileBadge, Sparkles, Loader2,
-  ShieldCheck, ScanLine
+  Check, CheckCircle2, ChevronRight, Upload, FileBadge, Sparkles, Loader2,
+  ShieldCheck, ScanLine, Trash2, Save
 } from 'lucide-react';
 import api from '../../services/api.js';
 import { useAuth } from '../../hooks/useAuth.js';
@@ -18,6 +18,9 @@ export default function NewApplication() {
   const toast = useToast();
   const { profile } = useAuth();
 
+  const draftId = params.get('draft');
+  const resumed = Boolean(draftId);
+
   const [types, setTypes] = useState(null);
   const [step, setStep] = useState(0);
   const [selected, setSelected] = useState(null);
@@ -27,27 +30,81 @@ export default function NewApplication() {
   const [uploads, setUploads] = useState({});
   const [previews, setPreviews] = useState({});
   const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [loadingDraft, setLoadingDraft] = useState(resumed);
   const [error, setError] = useState('');
 
   useEffect(() => {
+    let cancelled = false;
+
+    // When switching back to /student/new without ?draft=, clear any stale draft state.
+    if (!draftId) {
+      setLoadingDraft(false);
+      setError('');
+      setStep(0);
+      setSelected(null);
+      setApplication(null);
+      setFormData({});
+      setUploads({});
+      setFiles({});
+      setPreviews({});
+    }
+
     api.get('/public/document-types').then((list) => {
+      if (cancelled) return;
       setTypes(list);
       const code = params.get('type');
-      if (code) {
+      if (!params.get('draft') && code) {
         const found = list.find((t) => t.code === code);
         if (found) setSelected(found);
       }
-    }).catch(() => setTypes([]));
+    }).catch(() => {
+      if (!cancelled) setTypes([]);
+    });
 
+    // Resume an existing draft: load the saved answers and files into the form.
+    if (draftId) {
+      setLoadingDraft(true);
+      setError('');
+      api.get(`/student/applications/${draftId}`)
+        .then((res) => {
+          if (cancelled) return;
+          if (!res?.application || !res?.documentType) {
+            throw new Error('This draft could not be loaded.');
+          }
+          if (res.application.status !== 'DRAFT') {
+            navigate(`/student/applications/${draftId}`, { replace: true });
+            return;
+          }
+          setSelected(res.documentType);
+          setApplication(res.application);
+          setFormData(res.application.formData || {});
+          setUploads(Object.fromEntries((res.attachments || []).map((a) => [a.requirementKey, a])));
+          setFiles({});
+          setPreviews({});
+          setStep(1);
+        })
+        .catch((err) => {
+          if (!cancelled) setError(err.message);
+        })
+        .finally(() => {
+          if (!cancelled) setLoadingDraft(false);
+        });
+      return () => { cancelled = true; };
+    }
+
+    // "Duplicate as new" copies the answers of a previous application, not its files.
     const fromId = params.get('from');
     if (fromId) {
       api.get(`/student/applications/${fromId}`)
         .then((res) => {
-          if (res?.application?.formData) setFormData(res.application.formData);
+          if (!cancelled && res?.application?.formData) setFormData(res.application.formData);
         })
         .catch(() => {});
     }
-  }, [params]);
+
+    return () => { cancelled = true; };
+  }, [params, draftId, navigate]);
 
   const missing = useMemo(() => {
     if (!selected) return [];
@@ -93,6 +150,7 @@ export default function NewApplication() {
       return;
     }
     setFiles((f) => ({ ...f, [requirement.key]: file }));
+    setPreviews((p) => ({ ...p, [requirement.key]: null }));
     const form = new FormData();
     form.append('requirementKey', requirement.key);
     form.append('file', file);
@@ -125,18 +183,77 @@ export default function NewApplication() {
     }
   };
 
+  const persistDetails = async () => {
+    if (!application) return;
+    const res = await api.patch(`/student/applications/${application._id}`, { formData });
+    if (res?.application) setApplication(res.application);
+  };
+
   const goReview = async () => {
+    if (busy || saving) return;
     setBusy(true);
     setError('');
     try {
-      if (Object.keys(formData).length) {
-        await api.patch(`/student/applications/${application._id}`, { formData });
-      }
+      await persistDetails();
       setStep(2);
     } catch (err) {
       setError(err.message);
     } finally {
       setBusy(false);
+    }
+  };
+
+  const saveAndExit = async () => {
+    if (busy || saving) return;
+    setSaving(true);
+    setError('');
+    try {
+      await persistDetails();
+      toast.success('Draft saved. You can continue it any time.');
+      navigate(`/student/applications/${application._id}`);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // Existing drafts have no local File object, so fetch their saved bytes once
+  // before running the same preview analysis as a freshly picked file.
+  const checkFile = async (requirement) => {
+    const local = files[requirement.key];
+    if (local) return runPreview(requirement, local);
+    const existing = uploads[requirement.key];
+    if (!existing || !application) return;
+
+    setPreviews((p) => ({ ...p, [requirement.key]: { loading: true } }));
+    try {
+      const res = await api.raw(`/student/applications/${application._id}/attachments/${existing._id}`);
+      const blob = await res.blob();
+      const file = new File([blob], existing.originalName || 'document', {
+        type: existing.contentType || 'application/octet-stream'
+      });
+      await runPreview(requirement, file);
+    } catch (err) {
+      setPreviews((p) => ({ ...p, [requirement.key]: { loading: false, error: err.message } }));
+    }
+  };
+
+  const removeFile = async (requirement) => {
+    const existing = uploads[requirement.key];
+    if (!existing || !application) return;
+    try {
+      await api.del(`/student/applications/${application._id}/attachments/${existing._id}`);
+      setUploads((u) => {
+        const next = { ...u };
+        delete next[requirement.key];
+        return next;
+      });
+      setFiles((f) => ({ ...f, [requirement.key]: null }));
+      setPreviews((p) => ({ ...p, [requirement.key]: null }));
+      toast.success(`${requirement.label} removed`);
+    } catch (err) {
+      toast.error(err.message);
     }
   };
 
@@ -153,18 +270,45 @@ export default function NewApplication() {
     }
   };
 
+  const goBack = async () => {
+    if (busy || saving) return undefined;
+    if (step === 0) return navigate('/student');
+    if (resumed && step === 1) {
+      // Keep edits made in this session instead of silently dropping them.
+      setSaving(true);
+      setError('');
+      try {
+        await persistDetails();
+        navigate(`/student/applications/${draftId}`);
+      } catch (err) {
+        setError(err.message);
+      } finally {
+        setSaving(false);
+      }
+      return undefined;
+    }
+    return setStep(step - 1);
+  };
+
   return (
     <div className="animate-in mx-auto max-w-3xl">
       <div className="mb-6">
-        <BackButton onClick={() => (step === 0 ? navigate('/student') : setStep(step - 1))} label={step === 0 ? 'Dashboard' : 'Back'} />
-        <h1 className="text-[22px] font-bold tracking-tight text-ink-900">New application</h1>
+        <BackButton onClick={goBack} label={step === 0 ? 'Dashboard' : resumed && step === 1 ? 'Application' : 'Back'} />
+        <h1 className="text-[22px] font-bold tracking-tight text-ink-900">
+          {resumed ? 'Complete your draft' : 'New application'}
+        </h1>
+        <p className="mt-1 text-[12.5px] text-ink-500">
+          {resumed && application
+            ? `${application.applicationNo} · saved as a draft. Nothing is sent to the department until you submit.`
+            : 'Pick a document, fill what it needs and attach the supporting files.'}
+        </p>
         <div className="mt-4 flex items-center gap-2">
           {STEPS.map((label, index) => (
-            <div key={label} className="flex flex-1 items-center gap-2">
+            <div key={label} className="flex min-w-0 flex-1 items-center gap-2">
               <div className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${index < step ? 'bg-emerald-500 text-white' : index === step ? 'bg-brand-600 text-white' : 'bg-ink-200 text-ink-500'}`}>
                 {index < step ? <Check className="h-3.5 w-3.5" /> : index + 1}
               </div>
-              <span className={`text-[12px] font-semibold ${index === step ? 'text-ink-900' : 'text-ink-500'}`}>{label}</span>
+              <span className={`truncate text-[11.5px] font-semibold sm:text-[12px] ${index === step ? 'text-ink-900' : 'text-ink-500'}`}>{label}</span>
               {index < STEPS.length - 1 && <div className="h-px flex-1 bg-ink-200" />}
             </div>
           ))}
@@ -175,7 +319,14 @@ export default function NewApplication() {
         <AlertBanner tone="error" className="mb-4">{error}</AlertBanner>
       )}
 
-      {step === 0 && (
+      {loadingDraft && (
+        <div className="space-y-3">
+          <Skeleton className="h-28" />
+          <Skeleton className="h-56" />
+        </div>
+      )}
+
+      {!loadingDraft && step === 0 && !(resumed && error) && (
         <div>
           {!types && <div className="grid gap-3 sm:grid-cols-2">{[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-28" />)}</div>}
           <div className="grid gap-3 sm:grid-cols-2">
@@ -259,33 +410,46 @@ export default function NewApplication() {
                   const uploaded = uploads[requirement.key];
                   const preview = previews[requirement.key];
                   return (
-                    <div key={requirement.key} className="rounded-xl border border-ink-200 p-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
+                    <div key={requirement.key} className="rounded-xl border border-ink-200/70 bg-surface/40 p-3">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="min-w-0">
                           <p className="text-[12.5px] font-semibold text-ink-800">
                             {requirement.label} {requirement.required && <span className="text-rose-500">*</span>}
                           </p>
                           <p className="text-[11px] text-ink-400">
                             Accepts {requirement.accept.join(', ').toUpperCase()} · max {requirement.maxSizeMB || 4} MB
                           </p>
+                          {uploaded && (
+                            <p className="mt-1 flex min-w-0 flex-wrap items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                              <CheckCircle2 className="h-3 w-3 shrink-0" />
+                              <span className="max-w-[220px] truncate">{uploaded.originalName}</span>
+                              <span className="text-emerald-600/70 dark:text-emerald-300/70">· {formatBytes(uploaded.size)}</span>
+                            </p>
+                          )}
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           {uploaded && (
                             <>
-                              <span className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
-                                {formatBytes(uploaded.size)}
-                              </span>
-                              <Button size="sm" variant="ghost" icon={ScanLine} onClick={() => runPreview(requirement, files[requirement.key])}>
-                                Check file
+                              <Button size="sm" variant="ghost" icon={ScanLine} loading={preview?.loading} onClick={() => checkFile(requirement)}>
+                                Check
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                icon={Trash2}
+                                onClick={() => removeFile(requirement)}
+                                className="text-rose-600 hover:bg-rose-500/10 hover:text-rose-700 dark:text-rose-300 dark:hover:text-rose-200"
+                              >
+                                Remove
                               </Button>
                             </>
                           )}
-                          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-ink-200 bg-surface-2 px-2.5 py-1.5 text-[12px] font-semibold text-ink-800 hover:border-brand-400/50">
+                          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-ink-200 bg-surface-2 px-2.5 py-1.5 text-[12px] font-semibold text-ink-800 transition-colors hover:border-brand-400/50 hover:bg-surface focus-within:ring-2 focus-within:ring-brand-500/40">
                             <Upload className="h-3.5 w-3.5" />
                             {uploaded ? 'Replace' : 'Upload'}
                             <input
                               type="file"
-                              className="hidden"
+                              className="sr-only"
                               accept=".pdf,.jpg,.jpeg,.png"
                               onChange={(e) => {
                                 const file = e.target.files?.[0];
@@ -301,7 +465,7 @@ export default function NewApplication() {
                         <p className="mt-2 flex items-center gap-1.5 text-[11.5px] text-ink-500"><Loader2 className="h-3 w-3 animate-spin" /> Reading the file…</p>
                       )}
                       {preview?.data && <PreviewPanel data={preview.data} />}
-                      {preview?.error && <p className="mt-2 text-[11.5px] text-rose-600">{preview.error}</p>}
+                      {preview?.error && <p className="mt-2 text-[11.5px] text-rose-600 dark:text-rose-300">{preview.error}</p>}
                     </div>
                   );
                 })}
@@ -309,13 +473,18 @@ export default function NewApplication() {
             </Card>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-[11.5px] text-ink-500">
               {missing.length ? `Still needed: ${missing.join(', ')}` : missingFiles.length ? `Still needed: ${missingFiles.join(', ')}` : 'All required details are in place.'}
             </p>
-            <Button onClick={goReview} loading={busy} disabled={missing.length > 0 || missingFiles.length > 0} icon={ChevronRight}>
-              Review
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="secondary" onClick={saveAndExit} loading={saving} disabled={busy} icon={Save}>
+                Save &amp; close
+              </Button>
+              <Button onClick={goReview} loading={busy} disabled={saving || missing.length > 0 || missingFiles.length > 0} icon={ChevronRight}>
+                Review
+              </Button>
+            </div>
           </div>
         </div>
       )}
@@ -346,7 +515,7 @@ export default function NewApplication() {
                 className="mt-2"
                 items={Object.entries(formData)
                   .filter(([, v]) => v)
-                  .map(([key, value]) => ({ label: titleCase(key), value: String(value) }))}
+                  .map(([key, value]) => ({ key: `review-${key}`, label: titleCase(key), value: String(value) }))}
               />
             </div>
             <div className="p-5">

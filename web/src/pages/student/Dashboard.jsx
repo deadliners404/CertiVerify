@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { FilePlus2, Files, CheckCircle2, Clock, ArrowRight, FileBadge } from 'lucide-react';
+import { FilePlus2, Files, CheckCircle2, Clock, ArrowRight, FileBadge, PencilLine } from 'lucide-react';
 import api from '../../services/api.js';
 import { useAuth } from '../../hooks/useAuth.js';
 import { formatDate, relativeTime } from '../../utils/format.js';
@@ -20,6 +20,7 @@ export default function Dashboard() {
     (acc, a) => ({ ...acc, [a.status]: (acc[a.status] || 0) + 1 }),
     {}
   );
+  const latestDraft = (applications || []).find((a) => a.status === 'DRAFT');
 
   return (
     <div className="animate-in">
@@ -32,6 +33,30 @@ export default function Dashboard() {
           </Link>
         }
       />
+
+      {latestDraft && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-500/25 bg-brand-500/10 px-4 py-3">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-600 text-white">
+              <PencilLine className="h-4 w-4" />
+            </span>
+            <p className="text-[12.5px] text-ink-700">
+              <span className="font-semibold text-ink-900">
+                {counts.DRAFT} draft{counts.DRAFT === 1 ? '' : 's'}
+              </span>{' '}
+              waiting to be finished. Your answers and files are saved.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <Link to={`/student/new?draft=${latestDraft._id}`} className="text-[12px] font-semibold text-brand-700 hover:underline dark:text-brand-300">
+              Continue {latestDraft.documentTypeName}
+            </Link>
+            <Link to="/student/applications?status=DRAFT" className="text-[12px] font-semibold text-ink-500 hover:text-ink-800 hover:underline">
+              View drafts
+            </Link>
+          </div>
+        </div>
+      )}
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label="Pending" value={counts.PENDING || 0} hint="With the department" icon={Clock} tone="amber" />

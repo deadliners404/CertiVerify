@@ -52,12 +52,11 @@ export const RISK_STYLES = {
 };
 
 export const DEPARTMENTS = [
-  'Computer Engineering',
-  'Mechanical Engineering',
   'Civil Engineering',
-  'Electrical Engineering',
-  'Electronics & Telecommunication',
-  'Information Technology'
+  'Mechanical Engineering',
+  'Computer Engineering',
+  'Medical Electronics',
+  'Polymer Technology'
 ];
 
 export const titleCase = (value) =>

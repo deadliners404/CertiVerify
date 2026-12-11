@@ -9,7 +9,7 @@ import AuthLayout from '../../layouts/AuthLayout.jsx';
 const SHOW_DEMO = import.meta.env.VITE_SHOW_DEMO === 'true' || (import.meta.env.DEV && import.meta.env.VITE_SHOW_DEMO !== 'false');
 const DEMO = SHOW_DEMO
   ? [
-      ['Student', 'sairaj', import.meta.env.VITE_DEMO_STUDENT_PASSWORD || 'Student@123'],
+      ['Student · Comp Y1', 'gauri.dilip.sutar.0031', import.meta.env.VITE_DEMO_STUDENT_PASSWORD || 'Student@123'],
       ['HOD · Civil', 'hod_civil', import.meta.env.VITE_DEMO_HOD_PASSWORD || 'Hod@12345'],
       ['HOD · Mech', 'hod_mech', import.meta.env.VITE_DEMO_HOD_PASSWORD || 'Hod@12345'],
       ['HOD · Comp', 'hod_comp', import.meta.env.VITE_DEMO_HOD_PASSWORD || 'Hod@12345'],
@@ -62,7 +62,7 @@ export default function Login() {
           <Input
             value={form.identifier}
             onChange={(e) => setForm({ ...form, identifier: e.target.value })}
-            placeholder="sairaj"
+            placeholder="gauri.dilip.sutar.0031"
             autoComplete="username"
             required
           />

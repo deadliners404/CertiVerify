@@ -172,12 +172,12 @@ export default function Register() {
           </div>
 
           <Field label="Full name (as on the register)" required>
-            <Input value={form.fullName} onChange={set('fullName')} placeholder="Sairaj Ghadage" required />
+            <Input value={form.fullName} onChange={set('fullName')} placeholder="Gauri Dilip Sutar" required />
           </Field>
 
           <div className="grid gap-3.5 sm:grid-cols-2">
             <Field label="Enrollment number" required>
-              <Input value={form.enrollmentNo} onChange={set('enrollmentNo')} placeholder="2103040" className="font-mono" required />
+              <Input value={form.enrollmentNo} onChange={set('enrollmentNo')} placeholder="26210240031" className="font-mono" required />
             </Field>
             <Field label="Date of birth">
               <Input type="date" value={form.dateOfBirth} onChange={set('dateOfBirth')} />
@@ -199,7 +199,7 @@ export default function Register() {
 
           <div className="grid gap-3.5 sm:grid-cols-2">
             <Field label="Username" required hint="Letters, numbers, dot, dash">
-              <Input value={form.username} onChange={set('username')} placeholder="sairaj" autoComplete="username" required />
+              <Input value={form.username} onChange={set('username')} placeholder="gauri.sutar" autoComplete="username" required />
             </Field>
             <Field label="Mobile number" hint="Optional, for your record">
               <Input value={form.phone} onChange={set('phone')} placeholder="98765 43210" />

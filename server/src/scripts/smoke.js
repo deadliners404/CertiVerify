@@ -48,13 +48,13 @@ const run = async () => {
   const health = await call('/api/health');
   check('health endpoint', health.status === 200 && health.body.status === 'UP');
 
-  // login as seeded student
-  const studentLogin = await signIn('sairaj', 'Student@123');
+  // login as seeded mixed-year CSV student
+  const studentLogin = await signIn('gauri.dilip.sutar.0031', 'Student@123');
   check('student login', studentLogin.status === 200 && studentLogin.body.user?.role === 'STUDENT', `status ${studentLogin.status}`);
   const callAs = studentLogin.api;
 
   // bad login
-  const bad = await call('/api/auth/login', { method: 'POST', body: { identifier: 'sairaj', password: 'wrong' } });
+  const bad = await call('/api/auth/login', { method: 'POST', body: { identifier: 'gauri.dilip.sutar.0031', password: 'wrong' } });
   check('wrong password rejected', bad.status === 401);
 
   // public document types, official departments & seeded demo certificate
@@ -112,7 +112,7 @@ const run = async () => {
   check('AI risk score attached on submit', typeof submit.body?.application?.ai?.score === 'number', `score ${submit.body?.application?.ai?.score}, level ${submit.body?.application?.ai?.level}`);
 
   // HOD queue
-  const { api: callHod } = await signIn('hod.cse', 'Hod@12345');
+  const { api: callHod } = await signIn('hod_comp', 'Hod@12345');
   const queue = await callHod('/api/staff/queue');
   check('HOD sees the queue', queue.status === 200 && Array.isArray(queue.body) && queue.body.length >= 1, `${queue.body.length} pending`);
 
@@ -198,11 +198,24 @@ const run = async () => {
     hodAccounts.map(async ([username, dept]) => {
       const res = await signIn(username, 'Hod@12345');
       if (res.status !== 200 || res.body.user?.department !== dept) return false;
-      const regs = await res.api('/api/staff/registrations');
-      return regs.status === 200 && Array.isArray(regs.body?.items) && regs.body.items.every((item) => item.department === dept);
+      const [regs, students] = await Promise.all([
+        res.api('/api/staff/registrations?status=APPROVED'),
+        res.api('/api/staff/students')
+      ]);
+      const regsOk =
+        regs.status === 200 &&
+        Array.isArray(regs.body?.items) &&
+        regs.body.items.length >= 10 &&
+        regs.body.items.every((item) => item.department === dept && item.status === 'APPROVED');
+      const list = Array.isArray(students.body) ? students.body : [];
+      const deptStudents = list.filter((s) => s.department === dept && s.user?.isActive);
+      const y1 = deptStudents.filter((s) => s.yearOfStudy === 'First Year' && s.enrollmentNo.startsWith('26')).length;
+      const y2 = deptStudents.filter((s) => s.yearOfStudy === 'Second Year' && s.enrollmentNo.startsWith('25')).length;
+      const y3 = deptStudents.filter((s) => s.yearOfStudy === 'Third Year' && s.enrollmentNo.startsWith('24')).length;
+      return regsOk && students.status === 200 && list.length === deptStudents.length && y1 >= 3 && y2 >= 3 && y3 >= 4;
     })
   );
-  check('all five department HOD accounts sign in and see scoped registrations', hodChecks.every(Boolean));
+  check('all five department HODs sign in and see mixed Y1/Y2/Y3 approved CSV students', hodChecks.every(Boolean));
 
   server.close();
   await stopDB();

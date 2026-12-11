@@ -4,7 +4,9 @@ import StudentProfile from './models/StudentProfile.js';
 import DocumentType from './models/DocumentType.js';
 import Application from './models/Application.js';
 import IssuedDocument from './models/IssuedDocument.js';
-import { nextSequence } from './models/Counter.js';
+import Counter, { nextSequence } from './models/Counter.js';
+import { DEMO_REGISTRATIONS } from './data/demoRegistrations.js';
+import { seedRegistrationsFromRows } from './services/seedRegistrations.js';
 import { buildSnapshot, hashPayload, signHash, randomToken, sha256 } from './services/crypto.js';
 import { generateDocumentPdf } from './services/pdf.js';
 import { signPdf } from './services/pdfSignature.js';
@@ -158,16 +160,11 @@ const DEMO_STUDENTS = [
   { username: 'rohit', email: 'rohit@gpmiraj.ac.in', password: 'Student@123', fullName: 'Rohit Jadhav', enrollmentNo: '2205012', department: 'Mechanical Engineering', yearOfStudy: 'Second Year', academicYear: '2026-2027' }
 ];
 
-export const seedData = async ({ quiet = false } = {}) => {
+export const ensureDemoUsers = async ({ quiet = false } = {}) => {
   const log = quiet ? () => {} : (...args) => console.log(...args);
 
-  for (const type of DOCUMENT_TYPES) {
-    await DocumentType.findOneAndUpdate({ code: type.code }, type, { upsert: true, new: true, setDefaultsOnInsert: true });
-  }
-  log(`[seed] ${DOCUMENT_TYPES.length} document types ready`);
-
   for (const demo of DEMO_USERS) {
-    const exists = await User.findOne({ username: demo.username });
+    const exists = await User.findOne({ username: demo.username }).select('_id').lean();
     if (!exists) {
       const user = new User({
         username: demo.username,
@@ -179,10 +176,25 @@ export const seedData = async ({ quiet = false } = {}) => {
         status: 'ACTIVE'
       });
       await user.setPassword(demo.password);
-      await user.save();
+      try {
+        await user.save();
+      } catch (err) {
+        if (err?.code !== 11000) throw err;
+      }
     }
   }
   log(`[seed] ${DEMO_USERS.length} staff accounts ready`);
+};
+
+export const seedData = async ({ quiet = false } = {}) => {
+  const log = quiet ? () => {} : (...args) => console.log(...args);
+
+  for (const type of DOCUMENT_TYPES) {
+    await DocumentType.findOneAndUpdate({ code: type.code }, type, { upsert: true, new: true, setDefaultsOnInsert: true });
+  }
+  log(`[seed] ${DOCUMENT_TYPES.length} document types ready`);
+
+  await ensureDemoUsers({ quiet });
 
   for (const demo of DEMO_STUDENTS) {
     let user = await User.findOne({ username: demo.username });
@@ -326,6 +338,27 @@ export const seedData = async ({ quiet = false } = {}) => {
     issued.signingKeyFingerprint = sig.keyFingerprint;
     await issued.save();
     log(`[seed] demo issued certificate ready: ${demoDocNo}`);
+  }
+};
+
+export const GP_MIRAJ_SEED_KEY = 'SEED_V2_GP_MIRAJ';
+
+export const ensureGpMirajSeed = async ({ quiet = false } = {}) => {
+  const users = await User.estimatedDocumentCount();
+  if (users === 0) {
+    await seedData({ quiet });
+  } else {
+    await ensureDemoUsers({ quiet });
+  }
+
+  const seededMarker = await Counter.exists({ _id: GP_MIRAJ_SEED_KEY });
+  if (!seededMarker) {
+    await seedRegistrationsFromRows(DEMO_REGISTRATIONS);
+    await Counter.updateOne(
+      { _id: GP_MIRAJ_SEED_KEY },
+      { $setOnInsert: { seq: 1 } },
+      { upsert: true }
+    );
   }
 };
 

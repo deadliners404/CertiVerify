@@ -3,7 +3,8 @@ import { connectDB, isDbConnected } from '../server/src/config/db.js';
 import { ensureSigningKeys } from '../server/src/services/crypto.js';
 import { createApp } from '../server/src/app.js';
 import User from '../server/src/models/User.js';
-import { seedData } from '../server/src/seed.js';
+import Counter from '../server/src/models/Counter.js';
+import { ensureGpMirajSeed, GP_MIRAJ_SEED_KEY } from '../server/src/seed.js';
 
 let app = null;
 let dbPromise = null;
@@ -31,8 +32,9 @@ const ensureDb = async () => {
       await ensureSigningKeys();
       if (!initialized) {
         const users = await User.estimatedDocumentCount();
-        if (users === 0) {
-          await seedData({ quiet: true });
+        const seeded = users > 0 && Boolean(await Counter.exists({ _id: GP_MIRAJ_SEED_KEY }));
+        if (!seeded) {
+          await ensureGpMirajSeed({ quiet: true });
         }
         initialized = true;
       }

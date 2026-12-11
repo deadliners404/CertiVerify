@@ -10,7 +10,11 @@ const SHOW_DEMO = import.meta.env.VITE_SHOW_DEMO === 'true' || (import.meta.env.
 const DEMO = SHOW_DEMO
   ? [
       ['Student', 'sairaj', import.meta.env.VITE_DEMO_STUDENT_PASSWORD || 'Student@123'],
-      ['HOD', 'hod.cse', import.meta.env.VITE_DEMO_HOD_PASSWORD || 'Hod@12345'],
+      ['HOD · Civil', 'hod_civil', import.meta.env.VITE_DEMO_HOD_PASSWORD || 'Hod@12345'],
+      ['HOD · Mech', 'hod_mech', import.meta.env.VITE_DEMO_HOD_PASSWORD || 'Hod@12345'],
+      ['HOD · Comp', 'hod_comp', import.meta.env.VITE_DEMO_HOD_PASSWORD || 'Hod@12345'],
+      ['HOD · Med', 'hod_med', import.meta.env.VITE_DEMO_HOD_PASSWORD || 'Hod@12345'],
+      ['HOD · Poly', 'hod_poly', import.meta.env.VITE_DEMO_HOD_PASSWORD || 'Hod@12345'],
       ['Admin', 'admin', import.meta.env.VITE_DEMO_ADMIN_PASSWORD || 'Admin@12345']
     ]
   : [];
